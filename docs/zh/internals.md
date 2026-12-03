@@ -72,7 +72,7 @@ node test/client-half-test.mjs         # 40 checks: the browser half's bundle pa
 node test/streaming-transport-test.mjs  # 5 checks: the JSON reply, the SSE reply with keep-alives, a JSON-only client, a streamed error
 node test/stdio-stream-test.mjs         # 3 checks: the bridge parses an event stream and re-reads the endpoint file
 node test/stdio-bridge-test.mjs        # 4 checks, needs a RUNNING Harness (one real delegated turn)
-node test/live-e2e-test.mjs            # 46 checks over HTTP: protocol, resources, all twenty-six tools,
+node test/live-e2e-test.mjs            # 46 checks over HTTP: protocol, resources, all tools,
                                        # archive/unarchive, permission presets, commands, error paths,
                                        # 4 real turns (needs a Harness)
 ```
@@ -81,13 +81,13 @@ node test/live-e2e-test.mjs            # 46 checks over HTTP: protocol, resource
 
 针对 0.2.2-rc.1（Cordis 4.1.0）的复验也覆盖了客户端那一侧：组合器仍接受本文的 `dsh.client` 声明与 `plugins.row.config` / `plugins.bundle.config` 槽位，`dsh_status.clientPage.inGraph` 为 `true`；官方 MCP 客户端（`@modelcontextprotocol/client` 2.2.0 与 2.4.0）各握手一次，21 个工具、3 个资源、1 个模板与 `dsh_status` 都正常，协商落在 `2025-11-25`，六个受支持版本请求时都原样回显。本文依赖的组合原语（`ctx.effect`、`ctx.inject`、`ctx.on`、`ctx.webServer.register`）与 `agents` / `sessionController` / `sessionQuery` / `permissionPresets` / `commands` / `workspaceRegistry` 服务均原样沿用，所以这次升级没有改动任何代码。0.2.2 新增的保留预设 `auto` 单独覆盖：上限按它授予的 `danger-full-access` 沙箱衡量，处在该级的调用方可以授予，内部调用方新建的会话只有在其自身就跑在该模式下时才继承，而它的审查集成未组合时会以可用预设列表拒绝。`custom`——会话旋钮不匹配任何预设时的派生读数——从不作为名字授予。
 
-桥接器的 schema 投影已针对 Harness **自身**的 JSON-Schema 校验器（从应用包中提取）验证：26 个原始 MCP schema 中有 19 个使用了 `minLength`，而该校验器会直接拒绝这个关键字；全部 26 个投影后的 schema——以及各种形态的规范值——都能被接受。
+桥接器的 schema 投影已针对 Harness **自身**的 JSON-Schema 校验器（从应用包中提取）验证：原始 MCP schema 中有一批使用了 `minLength`，而该校验器会直接拒绝这个关键字；全部投影后的 schema——以及各种形态的规范值——都能被接受。
 
 开发过程中使用的实机检查还覆盖了：针对运行中 Harness 的真实 MCP 客户端交互，端到端的 `dsh_run_prompt` → `dsh_continue_session` → `dsh_read_session` 流程，通过 MCP 应用并重新固定权限预设、再将其从对话记录中折回，在不新增模型消息的情况下执行命令，等待一个已分离的回合而不取消它，通过请求头与 User-Agent 两级识别调用方，窗口化/大纲式对话记录读取，分离启动 + 取消，以及 stdio 桥接器。
 
 ## 发布
 
-版本号出现在 `package.json` 与两份 README 的「状态」一节（`index.js` 的 `VERSION` 从 `package.json` 读，不另抄一份）；再加一条 `CHANGELOG.md` 记录。测试或文档数量变化时，`docs/*/internals.md` 与 README 里的数字也要同步。`npm run verify` 全绿才继续。
+版本号出现在 `package.json` 与两份 README 的「状态」一节（`index.js` 的 `VERSION` 从 `package.json` 读，不另抄一份）；再加一条 `CHANGELOG.md` 记录。`npm run verify` 全绿才继续。
 
 本 fork **不从 npm 发布**，安装走仓库地址，所以发布就是打 tag + 在 GitHub 上写 release：
 
