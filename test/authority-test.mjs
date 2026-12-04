@@ -68,5 +68,17 @@ assert.equal(noRoot?.code, -32602, 'a caller with no recorded root cannot start 
 assert.match(String(noRoot?.message), /no recorded workspace root/)
 checks.push('a caller without a recorded workspace root cannot start a session')
 
+// --- the internal policy ------------------------------------------------------
+// `strict` is the historical default; `cross-workspace` and `trusted` lift the
+// cwd containment, but an internal caller still needs a recorded root so an
+// authority-less call fails closed.
+assert.equal(clampInternalCwd({ workspaceRoot: root }, outside, 'cross-workspace'), outside, 'cross-workspace allows a cwd outside the caller root')
+assert.equal(clampInternalCwd({ workspaceRoot: root }, outside, 'trusted'), outside, 'trusted allows a cwd outside the caller root')
+const refusedStrict = (() => { try { clampInternalCwd({ workspaceRoot: root }, outside, 'strict') } catch (error) { return error } })()
+assert.equal(refusedStrict?.code, -32602, 'strict still refuses an outside cwd')
+const crossNoRoot = (() => { try { clampInternalCwd({}, inside, 'cross-workspace') } catch (error) { return error } })()
+assert.match(String(crossNoRoot?.message), /no recorded workspace root/, 'cross-workspace still fails closed without a root')
+checks.push('the internal policy can lift cwd containment without losing the no-root fail-closed rule')
+
 console.log(`${checks.length} authority checks passed`)
 for (const check of checks) console.log(`ok - ${check}`)

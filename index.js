@@ -172,6 +172,19 @@ export function apply(ctx, config = {}) {
     if (raw === 'lazy' || raw === 'full') return raw
     throw new Error(`dsh-mcp-server: "exposeToDshMode" must be "lazy" or "full" (got ${String(raw)}).`)
   })()
+  /**
+   * How far an internal DSH caller may reach.
+   *
+   * `strict` keeps every authority clamp (the historical default); `cross-workspace`
+   * lifts only the cwd containment; `trusted` also lifts the preset, target-session
+   * and approval ceilings. DSH's subagent routing is not affected by any value.
+   */
+  const internalPolicy = (() => {
+    const raw = config.internalPolicy
+    if (raw === undefined || raw === null || raw === '') return 'strict'
+    if (raw === 'strict' || raw === 'cross-workspace' || raw === 'trusted') return raw
+    throw new Error(`dsh-mcp-server: "internalPolicy" must be "strict", "cross-workspace", or "trusted" (got ${String(raw)}).`)
+  })()
   // Sessions this endpoint starts are attached to their directory's project in
   // the Web sidebar; without that they trail in "Ungrouped" forever.
   const groupSessions = config.groupSessions !== false
@@ -483,6 +496,7 @@ export function apply(ctx, config = {}) {
     logger: log,
     sessionOwners: clients,
     restrictToOwner,
+    internalPolicy,
     answerUserRequests,
     answerApprovals,
     answerQuestions,
@@ -677,6 +691,7 @@ export function apply(ctx, config = {}) {
       registered: dshToolsState.names,
       groupSessions,
       createGroups,
+      internalPolicy,
       preset: configPreset,
       restrictToOwner,
       answerUserRequests,
@@ -1034,6 +1049,7 @@ export function apply(ctx, config = {}) {
     preset: configPreset,
     exposeToDsh,
     exposeToDshMode,
+    internalPolicy,
     groupSessions,
     createGroups,
     busyMode,

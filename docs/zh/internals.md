@@ -51,7 +51,7 @@
 ```bash
 node test/mcp-self-test.mjs            # 11 transport checks, no Harness needed
 node test/contracts-test.mjs           # 6 checks: the Harness wire shapes, pinned in one place
-node test/authority-test.mjs           # 5 checks: the sandbox ladder, containment, and the cwd clamp
+node test/authority-test.mjs           # 6 checks: the sandbox ladder, containment, and the cwd clamp
 node test/transcript-test.mjs          # 16 checks: message/event windows, cursors, maxChars:0 and the response budget
 node test/questions-test.mjs           # 17 checks: must-reply ids, injected id-only reminders, human stops, answers, deadlines, aborts, deadlocks
 node test/work-sync-evaluator-test.mjs # 4 checks: independent model decision and peer selection

@@ -20,11 +20,11 @@ MCP 工具、资源和资源模板——每一项的设计都保证：任何一�
 | `dsh_schedule_create` | 创建一个宿主的定时任务：每次触发时把 `prompt` 作为用户消息投递给目标。时间用 `rrule`（一行 `DTSTART` + 一行 `RRULE`，与 Harness 智能体工具同一 RFC 5545 子集）或 `timing`（完整选择器，键名为 snake_case：`{kind:"after",after_seconds}`、`{kind:"at",at}`、`{kind:"every",every_seconds}`、`{kind:"daily",daily:{time,time_zone}}`、`{kind:"weekly",weekly:{time,time_zone,weekdays}}`、`{kind:"cron",cron:{expression,time_zone}}`、`{kind:"rrule",rrule}`，其中 daily/weekly/cron 的选择器是嵌套对象）。目标是 `this_session`（调用方自己的 DSH 会话，外部 MCP 调用方拿不到）、`new_once`（首次投递时创建一个会话并复用）或 `new`（每次新建会话），也可用 `sessionId` 直接指定已存在的会话。返回任务 id 与下一次触发（`scheduledAt` 为 UTC，`scheduledAtLocal` 带本地偏移）。 |
 | `dsh_schedule_list` | 宿主全部定时任务的一页——包括其他会话和 Web「自动化」页面创建的任务：活跃任务按下次触发排序在前，暂停和已结束的随后；`active` 过滤，`limit`（1–500，默认 100）与 `offset` 分页。 |
 | `dsh_schedule_view` | 按 id 读取一个任务：标题、指令、循环字段、投递目标、状态、修订号 `updatedAt` 和最近一次投递；未知 id 返回 `{ id, code: "schedule_not_found" }`。 |
-| `dsh_schedule_edit` | 修改一个任务：`action: "update"` 至少应用一项 `title`/`prompt`/`rrule`/`timing`/`target`/`sessionId`/`active`（`false` 暂停，`true` 恢复且需要仍有未来触发），`action: "delete"` 删除任务及其投递记录（不会撤回已入队的消息）。带 `expectedUpdatedAt` 时，任务若已变化则返回 `{ id, code: "schedule_conflict" }` 且不写入。 |
+| `dsh_schedule_edit` | 修改一个任务：`action: "update"` 至少应用一项 `title`/`prompt`/`rrule`/`timing`/`target`/`sessionId`/`cwd`/`agentPreset`/`active`（`false` 暂停，`true` 恢复且需要仍有未来触发），`action: "delete"` 删除任务及其投递记录（不会撤回已入队的消息）。带 `expectedUpdatedAt` 时，任务若已变化则返回 `{ id, code: "schedule_conflict" }` 且不写入。 |
 | `dsh_schedule_run` | 立即投递某个任务一次，既不消耗也不移动它的既定触发时间。目标会话已归档会被拒绝；任务正在执行时返回 `{ id, code: "schedule_execution_pending" }`。 |
 | `dsh_list_sessions` | 会话索引的一页：`sessionId`、标题、运行状态、归档状态、活动时间，以及记录在案的所有者智能体（`view: "full"` 会加上 cwd 和存活状态）。在服务端用 `query`（标题/cwd/所有者/id）、`mine: true`（或 `restrictToOwner` 设置）、`owner: "<id>"`（仅用于收窄：在受限端点上指定其他所有者会被拒绝）和 `running` 收窄结果；用 `cursor`/`nextCursor` 翻页。除非 `includeArchived: true`，归档会话会被隐藏，与 Web UI 保持一致。大库有两个省时选项：`titles: false` 跳过逐行标题查询（一页里最贵的一半）；`order: "created"` 改用 header-only 目录（几千个会话也是毫秒级），代价是行上只有 `createdAt` 而没有 `updatedAt`，部署未挂 `sessionQuery` 时回退到活动顺序并标 `orderFallback: true`。 |
 | `dsh_read_session` | 某个会话对话记录的一个窗口（默认只含用户撰写和助手消息；`mode: "events"` 时改为原始事件，含 `tool/call`、`tool/result`、`permission/preset`，可用 `types` 按事件类型过滤后再切窗口），外加最后一次持久化的 `permissionPreset`。`mode: "tail"`（默认，最后 10 条）/ `"head"` / `"outline"`（每条消息一行紧凑记录，含预览和长度，不含全文）；用 `roles`、`afterSeq` + `window.nextAfterSeq` 翻页，用 `maxChars`（默认 2000）限制单次回答的长度。会报告 `totalMessages`、`matchedMessages` 和 `returned`，因此调用方始终知道自己还有哪些没读到。`limit: 0` 请求最大的窗口（上限 1000 条消息），单次响应上限约 512K 字符（`truncatedByBudget`），所以一次读取永远不会倾倒整个长会话。会话处于归档状态时仍然可用。 |
-| `dsh_answer_request` | 回答一个被挂起的决策，仅在部署启用了 `answerApprovals`/`answerQuestions`（或旧的 `answerUserRequests`）时可用：审批用 `decision: "allow"|"deny"`（一次性授权，或拒绝），问题用 `answers: [{ id, selected }]`。id 来自 `dsh_list_requests`，该工具会把本端点挂起的请求标记为 `answerable: true`。GUI 仍在竞争中——谁先决定谁生效——未回答的请求仍会在 `requestAnswerTimeoutMs` 处按失败关闭（fail closed）。DSH 内部调用方只有在已持有 `danger-full-access` 时才能处理**审批**；问题则始终可以回答（见 [DSH 本地工具](dsh-local.md)）。 |
+| `dsh_answer_request` | 回答一个被挂起的决策，仅在部署启用了 `answerApprovals`/`answerQuestions`（或旧的 `answerUserRequests`）时可用：审批用 `decision: "allow"|"deny"`（一次性授权，或拒绝），问题用 `answers: [{ id, selected }]`。id 来自 `dsh_list_requests`，该工具会把本端点挂起的请求标记为 `answerable: true`。GUI 仍在竞争中——谁先决定谁生效——未回答的请求仍会在 `requestAnswerTimeoutMs` 处按失败关闭（fail closed）。DSH 内部调用方在 `strict`/`cross-workspace` 下只有在已持有 `danger-full-access` 时才能处理**审批**（`trusted` 除外）；问题则始终可以回答（见 [DSH 本地工具](dsh-local.md)）。 |
 | `dsh_wait_session` | 阻塞直到某个会话已在运行的回合结束，然后返回该回合产生的助手文本——适用于 `wait: false` 启动、GUI 驱动的会话，或另一位调用方的工作。它从不发送提示词、从不插话、也从不取消：到达 `timeoutMs` 时返回 `status: "timedOut"`，此时回合仍在运行，因此需要再次调用；没有回合运行时，`status: "idle"` 会立即返回。 |
 | `dsh_list_requests` | 某个会话（或最新的可见会话，运行中的优先）正在等待的用户决策：审批请求（`approval/asked` 没有匹配的 `approval/decided`，也就是沙箱提权背后的一次性权限决策）和未回答的 `ask_user_question` 调用，附带工具、原因、调用 id 和 seq。这些审计事件对模型不可见，因此调用方正是借此得知被委派的回合*为什么*停止推进。仅用于报告：决策在 Harness GUI 中授予。 |
 | `dsh_search_sessions` | 在服务端按内容查找会话，得到有界片段而不是整份对话记录：匹配标题/cwd/所有者/id（`scope: "title"`），或匹配消息本身（`"messages"`，默认 `"both"`）。只查看调用方可见的最新 `scan` 个会话（默认 20 个），为每个匹配报告 `where`/`seq`/`snippet`，随后可用 `dsh_read_session` 只读取那个会话。 |
@@ -35,7 +35,7 @@ MCP 工具、资源和资源模板——每一项的设计都保证：任何一�
 | `dsh_list_permission_presets` | 该部署的权限预设（每个预设把一种沙箱模式与一种审批策略打包在一起）以及新会话的默认值，供上面的 `permissionPreset` 参数使用。 |
 | `dsh_list_tools` | DSH 暴露给自身智能体的工具，用于挑选被委派的提示词能做什么；`query` 按名称或描述收窄，`limit` 限制列表长度。 |
 | `dsh_open_session` | 请求正在运行的 Web GUI 打开某个会话并在侧边栏中选中它——用于把人指向本端点启动的会话。命令会排入当前打开的页面队列，且只消费一次；会话本身不受影响。 |
-| `dsh_status` | 端点、配置档案、版本、会话数与活跃智能体数、默认模型、活动回合、默认权限预设、投递策略、本地工具面（`dshTools`）、配置预设（`configPreset`）、代答开关（`answering`），以及保持未决的必须回复问题（`questions`）。 |
+| `dsh_status` | 端点、配置档案、版本、会话数与活跃智能体数、默认模型、活动回合、默认权限预设、投递策略、本地工具面（`dshTools`）、配置预设（`configPreset`）、内部调用策略（`internalPolicy`）、代答开关（`answering`），以及保持未决的必须回复问题（`questions`）。 |
 
 归档需要 宿主的 `workspaceRegistry` 服务（`@deepseek-ai/dsh-workspace`）。缺少该服务时，两个归档工具会报告服务不可用，列表则直接省略 `archived` 字段，而不是靠猜测。
 
@@ -43,7 +43,7 @@ MCP 工具、资源和资源模板——每一项的设计都保证：任何一�
 
 命令需要 宿主的 `commands` 服务，并且按**智能体**而非按会话定位：注册表会把全局层与该智能体所挂载预设的各层合并，因此 `dsh_list_commands` 必须按会话询问，像 `/compact` 这样的命令只有在该会话的预设组合了它时才存在（`standard`/`ptc`/`cordis` 有；`minimal` 没有）。执行走的是 Web 输入框所用的同一个 `commands.execute()`：处理器立即运行，生命周期记录为 `command/run` + `command/done`，并且**不会启动模型回合**。`kind` 为 `success` 或 `error`；宿主无法解析为命令的行，或它不认识的名称，会被拒绝并列出可用命令。
 
-定时任务需要 宿主的 `schedule` 服务（`@deepseek-ai/dsh-schedule`）；缺少该服务时五个 `dsh_schedule_*` 工具都会报告服务不可用，而不是悄悄失败。任务属于宿主而不是某个会话，因此 `dsh_schedule_list` 返回所有任务、`dsh_schedule_edit` 可以按 id 改动任何任务，只有投递目标指向某个会话。`this_session` 要求调用方本身就是一个 DSH 会话——外部 MCP 客户端请改用 `sessionId`，或者 `new_once`/`new`。宿主必须保持运行才能投递；重启之后循环任务只补发最近错过的一次，而删除任务不会撤回已经进入目标会话收件箱的消息。
+定时任务需要 宿主的 `schedule` 服务（`@deepseek-ai/dsh-schedule`）；缺少该服务时五个 `dsh_schedule_*` 工具都会报告服务不可用，而不是悄悄失败。任务属于宿主而不是某个会话，因此 `dsh_schedule_list` 返回所有任务、`dsh_schedule_edit` 可以按 id 改动任何任务，只有投递目标指向某个会话。`this_session` 要求调用方本身就是一个 DSH 会话——外部 MCP 客户端请改用 `sessionId`，或者 `new_once`/`new`。内部调用策略为 `strict`/`cross-workspace` 时，内部调用者只能投递到已存在会话；`new_once`/`new` 会新建会话且无法钉住权限 preset，因此只有 `trusted` 允许。宿主必须保持运行才能投递；重启之后循环任务只补发最近错过的一次，而删除任务不会撤回已经进入目标会话收件箱的消息。
 
 ## 渐进式披露
 

@@ -4,6 +4,27 @@ Notable changes to `dsh-mcp-server-wrapper`. Releases up to 2.0.3 tracked upstre
 ([upstream releases](https://github.com/baitouwuya/dsh-mcp-server/releases)); from 3.0.0 the
 version number is this fork's own and no longer advances with upstream's.
 
+## [Unreleased]
+
+### Added
+
+- **Internal call policy.** `internalPolicy` chooses how far internal DSH callers may reach:
+  `strict` (the default) keeps every clamp; `cross-workspace` lifts workspace containment (the `cwd`
+  of a new session and the workspace clause of a target-session check) while the preset, approval and
+  ownership ceilings stay; `trusted` also lifts the preset, target-session and approval ceilings,
+  including the caller-rung pin for a new session without an explicit preset. `restrictToOwner` and
+  `answerOwnedSessionsOnly` are unchanged, and DSH's subagent routing is not affected by any value.
+  The setting is exposed on the plugin page and validated by the configuration route.
+
+### Changed
+
+- **Internal schedule destinations are authority-checked.** Under `strict`/`cross-workspace` an internal
+  caller may target only an existing session; `dsh_schedule_create`, `edit` and `run` check that session
+  against the caller's authority, and a `new_once`/`new` target is refused because the Host schedule
+  cannot pin its permission preset. `trusted` is the opt-in that allows creating targets.
+- **A target-session authority check now fails closed.** If either the caller's rung or the target's
+  rung/workspace cannot be determined, the call is refused instead of being allowed through.
+
 ## [3.0.1] - 2026-11-25
 
 ### Fixed
