@@ -17,6 +17,7 @@ import { chmod, mkdir, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 
+import { INTERNAL_POLICIES } from './lib/authority.js'
 import { createDshCapabilities, DEFAULT_MAX_CONCURRENT_TURNS, DEFAULT_TURN_TIMEOUT_MS, INSTRUCTIONS } from './lib/dsh-capabilities.js'
 import { resolveConfigPreset } from './lib/config-presets.js'
 import { createClientRegistry, DEFAULT_CLIENT_FLUSH_MS, resolveCaller } from './lib/clients.js'
@@ -176,14 +177,15 @@ export function apply(ctx, config = {}) {
    * How far an internal DSH caller may reach.
    *
    * `strict` keeps every authority clamp (the historical default); `cross-workspace`
-   * lifts only the cwd containment; `trusted` also lifts the preset, target-session
-   * and approval ceilings. DSH's subagent routing is not affected by any value.
+   * lifts workspace containment (the cwd of a new session and the workspace clause
+   * of a target-session check); `trusted` also lifts the preset, target-session and
+   * approval ceilings. DSH's subagent routing is not affected by any value.
    */
   const internalPolicy = (() => {
     const raw = config.internalPolicy
     if (raw === undefined || raw === null || raw === '') return 'strict'
-    if (raw === 'strict' || raw === 'cross-workspace' || raw === 'trusted') return raw
-    throw new Error(`dsh-mcp-server: "internalPolicy" must be "strict", "cross-workspace", or "trusted" (got ${String(raw)}).`)
+    if (INTERNAL_POLICIES.includes(raw)) return raw
+    throw new Error(`dsh-mcp-server: "internalPolicy" must be ${INTERNAL_POLICIES.map((value) => `"${value}"`).join(', ')} (got ${String(raw)}).`)
   })()
   // Sessions this endpoint starts are attached to their directory's project in
   // the Web sidebar; without that they trail in "Ungrouped" forever.

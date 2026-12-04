@@ -24,6 +24,7 @@ import { createPluginHarness, makeContext, makeServices } from './helpers/plugin
 const root = await mkdtemp(join(tmpdir(), 'dsh-mcp-policy-root-'))
 const outside = await mkdtemp(join(tmpdir(), 'dsh-mcp-policy-outside-'))
 const agent = { id: 'agent-policy', session: { header: { id: 'session-policy', cwd: root } } }
+const RRULE = 'DTSTART;TZID=Asia/Shanghai:20261110T090000\nRRULE:FREQ=DAILY'
 
 async function expectError(fn, pattern, label) {
   try {
@@ -87,7 +88,7 @@ try {
   const continued = await metaCall(trusted, 'dsh_continue_session', { sessionId: external.sessionId, prompt: 'continue' })
   assert.equal(continued.status, 'completed', 'trusted drives a writable session outside the caller workspace')
   const futureTask = await metaCall(trusted, 'dsh_schedule_create', {
-    title: 'future', prompt: 'p', rrule: 'DTSTART;TZID=Asia/Shanghai:20261110T090000\nRRULE:FREQ=DAILY',
+    title: 'future', prompt: 'p', rrule: RRULE,
   })
   assert.ok(futureTask.id, 'trusted may create a schedule target that creates its session later')
   assert.equal(futureTask.target.kind, 'new_once', 'trusted keeps the creating target kind')
@@ -102,7 +103,7 @@ try {
   console.log('ok - cross-workspace lifts workspace containment for targets at its own rung')
 
   // --- schedules: existing targets are checked, new targets need trusted ----
-  const rrule = 'DTSTART;TZID=Asia/Shanghai:20261110T090000\nRRULE:FREQ=DAILY'
+  const rrule = RRULE
   await expectError(
     () => metaCall(strict, 'dsh_schedule_create', { title: 'new session', prompt: 'p', rrule }),
     /creates a new session/,
@@ -138,6 +139,8 @@ try {
     /creates a new session/,
     'strict refuses to edit a task whose stored target creates a session',
   )
+  const pausedFuture = await metaCall(strict, 'dsh_schedule_edit', { id: strictFuture.id, action: 'update', active: false })
+  assert.equal(pausedFuture.status, 'paused', 'pausing a creating-target task is safe and allowed')
   await expectError(
     () => metaCall(cross, 'dsh_schedule_create', { title: 'new session', prompt: 'p', rrule }),
     /creates a new session/,
@@ -196,7 +199,7 @@ try {
       'trusted still honors restrictToOwner',
     )
     const ownedTask = await scoped.call('dsh_schedule_create', {
-      title: 'owned task', prompt: 'p', rrule: 'DTSTART;TZID=Asia/Shanghai:20261110T090000\nRRULE:FREQ=DAILY',
+      title: 'owned task', prompt: 'p', rrule: RRULE,
       sessionId: ownedByToken.sessionId,
     })
     await expectError(
@@ -204,6 +207,14 @@ try {
       /restrictToOwner/,
       'restrictToOwner also covers a stored schedule target',
     )
+    const foreignRun = await scoped.rpc({
+      jsonrpc: '2.0',
+      id: scoped.nextId(),
+      method: 'tools/call',
+      params: { name: 'dsh_schedule_run', arguments: { id: ownedTask.id } },
+    }, { headers: { 'x-dsh-mcp-client': 'someone-else' } })
+    assert.ok(foreignRun.result?.isError, 'another external caller cannot run a task aimed at a session it does not own')
+    assert.match(foreignRun.result.content[0].text, /restrictToOwner/, 'the external refusal names the ownership rule')
   } finally {
     await scoped.close()
   }
@@ -235,7 +246,7 @@ try {
   }
   assert.match(
     String(validateConfigPatch({ internalPolicy: 'nope' }).error),
-    /"internalPolicy" must be "strict", "cross-workspace", or "trusted"/,
+    /internalPolicy.*strict.*cross-workspace.*trusted/,
     'the config route refuses an unknown policy',
   )
   const read = await (await fetch(strict.configUrl)).json()

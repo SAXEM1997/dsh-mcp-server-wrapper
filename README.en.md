@@ -54,7 +54,7 @@ other harness ──MCP (Streamable HTTP or stdio)──> DSH MCP Server ──>
   top-level agents for progress only when coordination is needed, through its own `dsh-work-sync` row.
 - **Call the same tools from inside DSH.** The default lazy surface is a three-tool front door
   (`dsh_mcp_tools`, `dsh_mcp_open`, `dsh_mcp_call`) for ~820 tokens at rest instead of ~6.3k; `full`
-  registers the whole set. By default (`strict`), internal calls stay inside the caller's sandbox and workspace.
+  registers the whole set. By default (`strict`), internal calls stay inside the caller's sandbox and workspace; `internalPolicy` can relax that.
 - **Point the person at the work.** Sessions this endpoint starts join the sidebar project their directory
   already has, and `dsh_open_session` asks the open Web GUI to select one.
 - **Configure it from the Plugins page, or by preset.** On/off, lazy vs. full surface, sidebar grouping,

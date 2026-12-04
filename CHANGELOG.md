@@ -14,7 +14,9 @@ version number is this fork's own and no longer advances with upstream's.
   ownership ceilings stay; `trusted` also lifts the preset, target-session and approval ceilings,
   including the caller-rung pin for a new session without an explicit preset. `restrictToOwner` and
   `answerOwnedSessionsOnly` are unchanged, and DSH's subagent routing is not affected by any value.
-  The setting is exposed on the plugin page and validated by the configuration route.
+  The setting is exposed on the plugin page and validated by the configuration route;
+  `dsh_status` reports the effective value. `dsh_schedule_edit` accepts `cwd`/`agentPreset`
+  for a creating target.
 
 ### Changed
 
