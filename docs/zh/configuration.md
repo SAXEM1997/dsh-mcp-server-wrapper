@@ -14,6 +14,7 @@
 |---|---|
 | 开/关 | `exposeToDsh` |
 | 暴露面：按需 / 一次全给 | `exposeToDshMode` |
+| 内部调用策略：严格 / 跨工作区 / 完全信任 | `internalPolicy` |
 | 侧边栏项目：加入 / 可创建 | `groupSessions`、`createGroups` |
 | 忙碌时的投递：跟随设置 / 排队 / 插话 | `busyMode`（以及该设置当前解析出的值） |
 | 代答审批：开 / 关 | `answerApprovals` |
@@ -34,7 +35,7 @@
 
 ## 插件包行字段
 
-`cordis.patch.yml` 中的插件包行接受以下字段（全部可选）。`preset` 只填充行里没有显式设置过的字段；显式字段总是优先：
+`cordis.patch.yml` 中的插件包行接受以下字段（全部可选）。`preset` 只填充行里没有显式设置过的字段；显式字段总是优先。`internalPolicy: strict` 是策略值，与命名组合 `preset: strict` 无关：后者只填充其他字段，不会改变内部调用策略。
 
 
 | 字段 | 默认值 | 含义 |
@@ -51,7 +52,7 @@
 | `turnTimeoutMs` | `1800000` | 等待回合的工具调用的默认等待上限。到达它只会停止等待，绝不会停止回合。 |
 | `maxConcurrentTurns` | `8` | 新调用进入排队前的并发等待回合数。`dsh_wait_session` 不启动回合，也不占名额。 |
 | `answerUserRequests` | `false` | 旧的总结开关：设置后作为 `answerApprovals` 与 `answerQuestions` 的默认值；显式的分项值优先。 |
-| `answerApprovals` | 跟随 `answerUserRequests` | 成为**审批**的应答方之一，可用 `dsh_answer_request({ decision })` 结算一次性授权/拒绝；GUI 卡片仍在竞争中。内部调用者只有在已持有 `danger-full-access` 时才能代答审批。 |
+| `answerApprovals` | 跟随 `answerUserRequests` | 成为**审批**的应答方之一，可用 `dsh_answer_request({ decision })` 结算一次性授权/拒绝；GUI 卡片仍在竞争中。`strict`/`cross-workspace` 下内部调用者只有在已持有 `danger-full-access` 时才能代答审批；`trusted` 下不受此限。 |
 | `answerQuestions` | 跟随 `answerUserRequests` | 成为**用户提问**（`ask_user_question`）的应答方之一，可用 `dsh_answer_request({ answers })` 作答。提问不涉及提权，内部调用者始终可答。 |
 | `answerOwnedSessionsOnly` | `true` | 开启应答后，只有 MCP 调用方创建或接管的会话会被挂起；其他卡片仍由 GUI 处理。 |
 | `requestAnswerTimeoutMs` | `600000` | 挂起的请求在失败关闭之前等待 MCP 回答多久。 |
@@ -60,6 +61,7 @@
 | `clientsFlushMs` | `5000` | 注册表写入落盘前合并多长时间。 |
 | `exposeToDsh` | `true` | 把 MCP 工具暴露给 DSH 本身。`false` 让端点只提供 MCP。 |
 | `exposeToDshMode` | `lazy` | `lazy` 注册三工具前门，其 `dsh_mcp_tools` 描述已经携带每个已发布名称及其必需参数（结果行只有 name/purpose/native），并让会话按需打开所需工具；`full` 在加载时注册全部工具（常驻 schema 开销）。未知值会在加载时报错。 |
+| `internalPolicy` | `strict` | 内部调用方的钳制级别：`strict` 保持全部限制；`cross-workspace` 放开工作区包含（新会话 `cwd` 与已有会话的目标工作区），preset、审批与所有权不变；`trusted` 还放开 preset 上限、目标会话与审批代答（等价于 token 持有者），且未显式指定 preset 的新会话使用部署默认而不是钉在调用方档位。`strict`/`cross-workspace` 下内部调用者只能把 schedule 投递到已存在会话，会新建会话的目标被拒绝（Host 无法钉住其 preset）；`trusted` 才允许新建目标。`restrictToOwner` / `answerOwnedSessionsOnly` 不受影响；subagent 子会话在任何级别都不可冷续（live 子会话仍由 DSH 路由决定）。未知值加载即报错。 |
 | `exposeToDshPage` | `true` | 提供 Web 插件页开关读写的回环配置路由。 |
 | `configPath` | `<path>-config` | 该配置端点的路由路径（默认 `/mcp-config`）。 |
 | `allowedConfigOrigins` | `[]` | 允许从**回环之外**驱动该配置页的来源白名单（绝对来源，如 `http://192.168.50.216:23022`）。默认空：`Origin` 必须与 `Host` 一致。非空时，命中名单的 `Origin` 只在现有信任比较中对齐到后端 `Host`；浏览器鉴权和跨站检查仍然执行。回环要求仍然生效，因此它能放行的只有本机反向代理转发来的那一页。条目会规范化为标准来源，非法条目加载即报错。 |

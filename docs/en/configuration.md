@@ -15,6 +15,7 @@ reaches the same switches. It carries every switch this plugin has, so none of t
 |---|---|
 | On/off | `exposeToDsh` |
 | Surface: on demand / all at once | `exposeToDshMode` |
+| Internal call policy: strict / cross-workspace / trusted | `internalPolicy` |
 | Sidebar projects: join / may create | `groupSessions`, `createGroups` |
 | Delivery while busy: follow the setting / queue / steer | `busyMode` (with the value the setting currently resolves to) |
 | Answer approvals: on / off | `answerApprovals` |
@@ -39,7 +40,8 @@ rejected, and an oversized body gets a `413` rather than a reset socket. A local
 ## Bundle row fields
 
 The bundle row in `cordis.patch.yml` accepts (all optional). `preset` fills only the fields the row
-leaves unset; an explicit field always wins:
+leaves unset; an explicit field always wins. `internalPolicy: strict` is a policy value, not the named
+`preset: strict`: the named preset only fills other fields and does not change the internal call policy.
 
 
 | Field | Default | Meaning |
@@ -56,7 +58,7 @@ leaves unset; an explicit field always wins:
 | `turnTimeoutMs` | `1800000` | Default wait ceiling for a tool call that waits for a turn. Reaching it stops the wait, never the turn. |
 | `maxConcurrentTurns` | `8` | Concurrent waited turns before new calls queue. `dsh_wait_session` starts no turn and takes no slot. |
 | `answerUserRequests` | `false` | Legacy umbrella: when set, it becomes the default for both `answerApprovals` and `answerQuestions`; explicit per-kind values win. |
-| `answerApprovals` | follows `answerUserRequests` | Become one of the answerers for **approvals**, so `dsh_answer_request({ decision })` can settle the one-shot permission decision; the GUI card stays in the race. An internal caller may only settle one while it already holds `danger-full-access`. |
+| `answerApprovals` | follows `answerUserRequests` | Become one of the answerers for **approvals**, so `dsh_answer_request({ decision })` can settle the one-shot permission decision; the GUI card stays in the race. Under `strict`/`cross-workspace` an internal caller may only settle one while it already holds `danger-full-access`; `trusted` lifts that rule. |
 | `answerQuestions` | follows `answerUserRequests` | Become one of the answerers for **user questions** (`ask_user_question`), so `dsh_answer_request({ answers })` can answer them. Questions carry no privilege, so an internal caller may always answer. |
 | `answerOwnedSessionsOnly` | `true` | With answering on, only sessions an MCP caller created or adopted are parked; the GUI keeps every other card. |
 | `requestAnswerTimeoutMs` | `600000` | How long a parked request waits for an MCP answer before it fails closed. |
@@ -65,6 +67,7 @@ leaves unset; an explicit field always wins:
 | `clientsFlushMs` | `5000` | How long registry writes are coalesced before they hit disk. |
 | `exposeToDsh` | `true` | Expose the MCP tools to DSH itself. `false` keeps the endpoint MCP-only. |
 | `exposeToDshMode` | `lazy` | `lazy` registers the three-tool front door, whose `dsh_mcp_tools` description already carries every published name and its required arguments (the result rows are name/purpose/native only), and lets a session open what it needs; `full` registers the whole set at load (permanent schema cost). An unknown value fails at load. |
+| `internalPolicy` | `strict` | How far an internal DSH caller may reach: `strict` keeps every clamp; `cross-workspace` lifts workspace containment (the `cwd` of a new session and the workspace clause of the target check) while preset, approval and ownership stay; `trusted` also lifts the preset, target-session and approval ceilings (equivalent to a token holder) and lets a new session without an explicit preset use the deployment default instead of the caller's rung. Under `strict`/`cross-workspace`, an internal caller may schedule only to an existing session; a target that would create one is refused because the Host cannot pin its preset. `trusted` allows creating targets. `restrictToOwner` / `answerOwnedSessionsOnly` are unaffected; subagent children cannot be cold-resumed at any level (a live child still follows DSH routing). An unknown value fails at load. |
 | `exposeToDshPage` | `true` | Serve the loopback configuration route the Web Plugins page's switch reads and writes. |
 | `configPath` | `<path>-config` | Route path of that configuration endpoint (`/mcp-config` by default). |
 | `allowedConfigOrigins` | `[]` | Origins allowed to drive the settings page from **outside loopback** (absolute origins such as `http://192.168.50.216:23022`). Empty by default: `Origin` must equal `Host`. When set, a matching `Origin` is aligned to the backend Host only for the existing trust comparison; browser authentication and cross-site checks still run. The loopback requirement still holds, so the only page this can admit is the one a reverse proxy on this machine forwards. Entries are normalized as canonical origins; malformed entries fail at load. |

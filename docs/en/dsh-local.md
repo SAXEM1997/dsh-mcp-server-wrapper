@@ -105,31 +105,36 @@ is validated like every other setting, and reloads this half when saved.
 
 ## The authority ceiling
 
-An internal caller is attributed and clamped, never trusted:
+An internal caller is attributed and clamped; under the default (`internalPolicy: strict`) it is never trusted. The policy has three levels: `strict` keeps every clamp; `cross-workspace` lifts workspace containment (the `cwd` of a new session and the workspace clause of the target check) while preset, approval and ownership stay; `trusted` also lifts the preset, target-session and approval ceilings, equivalent to a token holder. DSH's subagent routing is outside all three: no level can cold-resume a subagent child.
 
 - **Attribution.** A local call is recorded against `dsh-agent:<sessionId>` — the session that made it,
   not the endpoint — so `dsh_whoami`, `mine: true`, `restrictToOwner` and `answerOwnedSessionsOnly`
   apply to it exactly as they do to an MCP caller.
-- **A preset may not exceed the caller's own file policy.** `permissionPreset` on
+- **A preset may not exceed the caller's own file policy (`trusted` excepted).** `permissionPreset` on
   `dsh_run_prompt`/`dsh_continue_session`, and `/permission <preset>` on `dsh_run_command`, are
   refused when the preset's sandbox is wider than the caller's current mode
   (`read-only` < `workspace-write` < `danger-full-access`). Narrower or equal presets are allowed.
   The ladder judges a preset by the sandbox it grants, not by its name: 0.2.2's reserved `auto` — per-call
   review in a `danger-full-access` sandbox, present only while its integration is composed — is treated as
   that widest rung, and `custom` (the reading when a session's knobs match no preset) is never a grant.
-- **A session an internal caller starts is pinned to its own rung.** With no explicit preset the new
+- **A session an internal caller starts is pinned to its own rung (`trusted` excepted).** With no explicit preset the new
   session gets the caller's own preset, or the widest configured preset at the caller's mode — never
   the deployment default, which could be wider than the caller.
-- **An approval needs the widest rung.** Settling an approval grants the asking session a sandbox
+- **An approval needs the widest rung (`trusted` excepted).** Settling an approval grants the asking session a sandbox
   strictly wider than its own, so an internal caller may only answer one while it already holds
   `danger-full-access`; anything else stays with the Harness GUI. Questions carry no privilege and
   are always answerable.
-- **A session starts inside the caller's own workspace.** The `cwd` of a session an internal caller
+- **A session starts inside the caller's own workspace (`cross-workspace`/`trusted` excepted).** The `cwd` of a session an internal caller
   starts must resolve inside that caller's recorded workspace root (symlinks included); without a
   `cwd` it defaults to that root. DSH takes a session's workspace-write boundary from its cwd, so
   naming another directory would hand the new session a wider write root than the caller holds.
-- **Driving an existing session is clamped too.** `dsh_continue_session` and `dsh_run_command` refuse
+- **Driving an existing session is clamped too (`trusted` excepted).** `dsh_continue_session` and `dsh_run_command` refuse
   a target whose sandbox mode is wider than the caller's, or whose writable workspace lies outside it.
+  `cross-workspace` lifts only the second: the rank must still be at or below the caller's.
+
+The policy covers the authority decisions in `dsh_run_prompt`/`dsh_continue_session`/`dsh_ask_session`/`dsh_run_command`/`dsh_answer_request`. `dsh_prepare_upload`, `dsh_archive_*`, `dsh_cancel_session` and `dsh_open_session` were already outside the authority clamps, and the policy does not change them. Under `strict`/`cross-workspace`, `dsh_schedule_*` may deliver only to an **existing** session, and that session must pass the same target check; a `new_once`/`new` target that would create a session is refused because the Host schedule target cannot pin a permission preset. Only `trusted` allows a creating target, whose `cwd` is then also relaxed. An existing session keeps its own policy rather than inheriting the caller's preset; treat schedule access as part of the trust boundary. Tightening `internalPolicy` does not disarm tasks that already exist with a `new_once`/`new` target: they still create a session at the Host default when they fire, so pause or delete them before tightening.
+
+The settings page and route are for the local owner. The same OS user can already edit the profile or read the endpoint token, so this is not a security boundary between processes of that user; it constrains DSH-internal callers, not local processes.
 
 External MCP callers are unchanged — they present this endpoint's token, and the ceiling governs calls
 made from inside DSH. The Harness GUI remains an answerer in every race.

@@ -98,27 +98,31 @@
 
 ## 权限上限
 
-内部调用方会被归因并受钳制，从不被信任：
+内部调用方会被归因并受钳制，默认（`internalPolicy: strict`）下从不被信任。策略分三档：`strict` 保持全部钳制；`cross-workspace` 放开工作区包含（新会话 cwd 与已有会话的工作区钳制），preset、审批与所有权不变；`trusted` 还放开 preset 上限、目标会话与审批代答，等价于 token 持有者。DSH 的 subagent 路由不属于这三档，任何档位都不能冷续 subagent 子会话。
 
 - **归因。** 本地调用记在 `dsh-agent:<sessionId>` 名下——即发起调用的会话，而不是端点——因此
   `dsh_whoami`、`mine: true`、`restrictToOwner` 和 `answerOwnedSessionsOnly` 对它完全和对 MCP
   调用方一样适用。
-- **预设不得超出调用方自身的文件策略。** 当预设的沙箱宽于调用方当前模式
+- **预设不得超出调用方自身的文件策略（`trusted` 除外）。** 当预设的沙箱宽于调用方当前模式
   （`read-only` < `workspace-write` < `danger-full-access`）时，`dsh_run_prompt`/`dsh_continue_session`
   上的 `permissionPreset`，以及 `dsh_run_command` 上的 `/permission <preset>` 都会被拒绝。更窄或
   相同的预设允许使用。这把尺子按预设**授予的沙箱**而不是名字来判断：0.2.2 的保留预设 `auto`
   （在 `danger-full-access` 沙箱下逐次审查，仅在其集成被组合时存在）按最宽档位对待，而 `custom`
   （会话旋钮不匹配任何预设时的读数）从不作为授权使用。
-- **内部调用方启动的会话被钉在自己的档位上。** 没有显式预设时，新会话获得调用方自己的预设，或
+- **内部调用方启动的会话被钉在自己的档位上（`trusted` 除外）。** 没有显式预设时，新会话获得调用方自己的预设，或
   调用方模式下配置的最宽预设——绝不会是部署默认值，因为它可能比调用方更宽。
-- **审批需要最宽的档位。** 处理一个审批会给提问的会话一个严格宽于自身的沙箱，所以内部调用方
+- **审批需要最宽的档位（`trusted` 除外）。** 处理一个审批会给提问的会话一个严格宽于自身的沙箱，所以内部调用方
   只有在已持有 `danger-full-access` 时才能回答审批；其他情况都留给 Harness GUI。问题不涉及
   权限，始终可以回答。
-- **会话在调用方自己的工作区内启动。** 内部调用方启动的会话，其 `cwd` 必须解析到该调用方记录
+- **会话在调用方自己的工作区内启动（`cross-workspace`/`trusted` 除外）。** 内部调用方启动的会话，其 `cwd` 必须解析到该调用方记录
   的工作区根目录之内（包含符号链接）；没有 `cwd` 时默认为该根目录。DSH 从会话的 cwd 取得其
   workspace-write 边界，因此指定另一个目录会让新会话拿到比调用方更宽的写根。
-- **驱动已有会话同样受钳制。** `dsh_continue_session` 和 `dsh_run_command` 会拒绝这样的目标：沙箱
-  模式宽于调用方，或可写工作区落在其外部。
+- **驱动已有会话同样受钳制（`trusted` 除外）。** `dsh_continue_session` 和 `dsh_run_command` 会拒绝这样的目标：沙箱
+  模式宽于调用方，或可写工作区落在其外部。`cross-workspace` 只放开后一条：档位仍须不高于调用方。
+
+这套策略覆盖 `dsh_run_prompt`/`dsh_continue_session`/`dsh_ask_session`/`dsh_run_command`/`dsh_answer_request` 的权限判断。`dsh_prepare_upload`、`dsh_archive_*`、`dsh_cancel_session`、`dsh_open_session` 本来就不在 authority 钳制内，策略不会改变它们。`dsh_schedule_*` 在 `strict`/`cross-workspace` 下只能投递到**已存在**的会话，且目标会话要过同样的目标钳制；会新建会话的 `new_once`/`new` 目标被拒绝，因为 Host 的 schedule 目标无法钉住权限 preset。只有 `trusted` 才允许新建目标，此时其 `cwd` 也按 trusted 放开。已有会话不继承调用方的 preset，沿用它自身的策略；把 schedule 访问当成信任边界的一部分。收紧 `internalPolicy` 不会解除已经存在的 `new_once`/`new` 任务：它们仍会在触发时创建会话并使用 Host 默认权限，收紧前应先暂停或删除这类任务。
+
+策略配置页/路由只面向本机所有者。同一 OS 用户本来就能编辑 profile 或读取端点令牌，因此它不是同用户进程之间的安全边界；它约束的是 DSH 内部调用方，而不是本机进程。
 
 外部 MCP 调用方不受影响——它们出示本端点的令牌，而该上限约束的是从 DSH 内部发起的调用。
 无论何时竞争，Harness GUI 都仍是应答方之一。

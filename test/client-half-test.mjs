@@ -140,7 +140,7 @@ const renderAll = (node) => {
   return { ...node, children: (node.children ?? []).map(renderAll) }
 }
 const labels = collectText(renderAll(panelPage({ view: 'page' })))
-for (const expected of ['Surface', 'On demand', 'All at once', 'Sidebar projects', 'Join an existing project', 'May create projects', 'Delivery while busy', 'Follow the setting', 'Queue', 'Steer', 'How internal messages appear', 'Bubble', 'Wake card', 'Sync progress when a task starts', 'Approvals', 'Questions']) {
+for (const expected of ['Surface', 'On demand', 'All at once', 'Internal call policy', 'Strict', 'Cross-workspace', 'Trusted', 'Sidebar projects', 'Join an existing project', 'May create projects', 'Delivery while busy', 'Follow the setting', 'Queue', 'Steer', 'How internal messages appear', 'Bubble', 'Wake card', 'Sync progress when a task starts', 'Approvals', 'Questions']) {
   assert.ok(labels.includes(expected), `the settings page must offer "${expected}"`)
 }
 checks.push('the settings page renders every control it offers')
