@@ -92,6 +92,20 @@ try {
   })
   assert.ok(futureTask.id, 'trusted may create a schedule target that creates its session later')
   assert.equal(futureTask.target.kind, 'new_once', 'trusted keeps the creating target kind')
+  const futureWithCwd = await metaCall(trusted, 'dsh_schedule_create', {
+    title: 'future with cwd', prompt: 'p', rrule: RRULE, cwd: outside,
+  })
+  assert.deepEqual(futureWithCwd.target.create, { cwd: outside }, 'a defaulted creating target keeps its cwd instead of dropping it')
+  for (const [args, label] of [
+    [{ title: 'conflict', prompt: 'p', rrule: RRULE, sessionId: external.sessionId, cwd: outside }, 'a named session target'],
+    [{ title: 'conflict', prompt: 'p', rrule: RRULE, target: 'this_session', agentPreset: 'review' }, 'this_session'],
+  ]) {
+    await expectError(
+      () => metaCall(trusted, 'dsh_schedule_create', args),
+      /require a creating target/,
+      `${label} rejects create-only cwd/agentPreset instead of ignoring them`,
+    )
+  }
   console.log('ok - trusted lifts the cwd, preset, target and schedule-create clamps')
 
   // cross-workspace lifts workspace containment for targets too, at the same rung.
@@ -219,6 +233,13 @@ try {
       () => metaCall(scoped, 'dsh_schedule_edit', { id: ownedTask.id, action: 'update', cwd: outside }),
       /cwd.*agentPreset.*creating target/,
       'cwd/agentPreset without a creating target are refused, not silently dropped',
+    )
+    await expectError(
+      () => metaCall(scoped, 'dsh_schedule_edit', {
+        id: ownedTask.id, action: 'update', target: 'new', sessionId: ownedByToken.sessionId, cwd: outside,
+      }),
+      /require a creating target/,
+      'a named session wins over target and still rejects create-only fields',
     )
   } finally {
     await scoped.close()
