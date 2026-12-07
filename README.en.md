@@ -140,7 +140,7 @@ The [docs index](docs/README.md) lists both languages.
 
 ## Status
 
-Version **3.0.1**, checked against **DSH 0.2.2-rc.2** (Cordis 4.1.0): the full MCP tool and resource
+Version **3.1.0**, checked against **DSH 0.2.2-rc.2** (Cordis 4.1.0): the full MCP tool and resource
 surface, offline checks plus live HTTP and stdio suites. Host-only, zero dependencies, MIT.
 DSH ships its own MCP client (0.2.1+, re-checked on 0.2.2-rc.1), so besides this plugin's built-in front door the Harness can
 connect to this endpoint directly — see
