@@ -4,7 +4,7 @@ Notable changes to `dsh-mcp-server-wrapper`. Releases up to 2.0.3 tracked upstre
 ([upstream releases](https://github.com/baitouwuya/dsh-mcp-server/releases)); from 3.0.0 the
 version number is this fork's own and no longer advances with upstream's.
 
-## [Unreleased]
+## [3.1.0] - 2026-12-07
 
 ### Added
 
