@@ -26,6 +26,10 @@ version number is this fork's own and no longer advances with upstream's.
   cannot pin its permission preset. `trusted` is the opt-in that allows creating targets.
 - **A target-session authority check now fails closed.** If either the caller's rung or the target's
   rung/workspace cannot be determined, the call is refused instead of being allowed through.
+- **Schedule edits reject orphaned `cwd`/`agentPreset`.** Those fields describe a session the edit
+  creates, so an update that names them without `target: "new_once"`/`"new"` is refused instead of
+  silently dropping them. `dsh_schedule_create` now states the internal strict/cross-workspace
+  restriction in its tool description.
 
 ## [3.0.1] - 2026-11-25
 
