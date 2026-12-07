@@ -16,7 +16,7 @@
 | [`lib/dsh-capabilities.js`](../../lib/dsh-capabilities.js) | 面向 DSH 的工具和资源；每一项都映射到活的服务（`sessionController`、`sessionQuery`、`tools` 等）。 |
 | [`lib/capabilities/definitions.js`](../../lib/capabilities/definitions.js) | 静态目录：全部工具 schema 与 3 个 `dsh://` 资源描述，使面向调用方的契约不必穿过活服务管线即可阅读。 |
 | [`lib/capabilities/requests.js`](../../lib/capabilities/requests.js) | 用户决策：从会话日志折出待决审批与提问的纯函数，以及让 MCP 调用方结算它们的挂起/应答钩子（活的部分由外部注入）。 |
-| [`lib/authority.js`](../../lib/authority.js) | 这些工具受其约束的权限计算：沙箱阶梯、工作区包含关系，以及 `cwd` 钳制。 |
+| [`lib/authority.js`](../../lib/authority.js) | 这些工具受其约束的权限计算：沙箱阶梯、工作区包含关系、`cwd` 钳制，以及 `internalPolicy` 的三档词汇（`INTERNAL_POLICIES` / `liftsWorkspaceContainment` / `liftsAuthorityCeiling`）。 |
 | [`lib/dsh-contracts.js`](../../lib/dsh-contracts.js) | 工具所读取的事件和消息形态：会话 id、消息正文、对话记录行、回合编号、失败文本——只定义一次，而不是每个调用方各复制一份。传输层级的错误格式化仍留在传输层。 |
 | [`lib/dsh-tools-bridge.js`](../../lib/dsh-tools-bridge.js) | 同一张表暴露*进* DSH 内部：三个工具的入口，或安装到注入工具作用域的完整注册表，以及在调用智能体自身作用域中惰性打开的工具。 |
 | [`lib/clients.js`](../../lib/clients.js) | 调用方标识与会话归属：请求头/`clientInfo`/User-Agent、一个 0600 注册表，以及会话所记录的归属所有者。 |
@@ -52,6 +52,7 @@
 node test/mcp-self-test.mjs            # 11 transport checks, no Harness needed
 node test/contracts-test.mjs           # 6 checks: the Harness wire shapes, pinned in one place
 node test/authority-test.mjs           # 6 checks: the sandbox ladder, containment, and the cwd clamp
+node test/internal-policy-test.mjs     # 9 checks: strict/cross/trusted, schedule targets, ownership, approvals
 node test/transcript-test.mjs          # 16 checks: message/event windows, cursors, maxChars:0 and the response budget
 node test/questions-test.mjs           # 17 checks: must-reply ids, injected id-only reminders, human stops, answers, deadlines, aborts, deadlocks
 node test/work-sync-evaluator-test.mjs # 4 checks: independent model decision and peer selection
@@ -68,7 +69,7 @@ node test/integration/decisions.mjs                # 20 checks: parked approvals
 node test/integration/config-and-grouping.mjs      # 34 checks: config route, presets, grouping, delivery, hot reload
 node test/integration/schedule-tools.mjs           # 14 checks: schedule creation, reading, updates, delivery
 node test/mcp-conformance-test.mjs                 # 26 checks: protocol versions, methods, errors, auth
-node test/client-half-test.mjs         # 40 checks: the browser half's bundle page, its row page, its route
+node test/client-half-test.mjs         # 43 checks: the browser half's bundle page, its row page, its route
 node test/streaming-transport-test.mjs  # 5 checks: the JSON reply, the SSE reply with keep-alives, a JSON-only client, a streamed error
 node test/stdio-stream-test.mjs         # 3 checks: the bridge parses an event stream and re-reads the endpoint file
 node test/stdio-bridge-test.mjs        # 4 checks, needs a RUNNING Harness (one real delegated turn)

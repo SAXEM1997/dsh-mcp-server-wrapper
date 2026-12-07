@@ -9,8 +9,10 @@
  */
 
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 
+import { INTERNAL_POLICIES } from '../lib/authority.js'
 import { createConfigHandler, validateConfigPatch } from '../lib/config-route.js'
 
 const checks = []
@@ -24,6 +26,14 @@ assert.equal(loaded.length, 1, 'the bundle registers exactly one factory')
 const spec = loaded[0]
 assert.equal(spec.id, 'dsh-mcp-server-wrapper', 'the browser module is this package')
 checks.push('the client half registers under this package name')
+
+// The browser half cannot import `authority.js`; keep its copy of the policy
+// list in step with the one the server half validates and enforces.
+const bundleText = readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8')
+const policyList = /const POLICIES = \[([^\]]+)\]/.exec(bundleText)
+const clientPolicies = policyList ? [...policyList[1].matchAll(/'([^']+)'/g)].map((match) => match[1]) : []
+assert.deepEqual(clientPolicies, INTERNAL_POLICIES, 'the browser policy list matches authority.js')
+checks.push('the browser policy list matches authority.js')
 
 /** A React just real enough to build elements and hold hook state. */
 const React = {

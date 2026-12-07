@@ -215,6 +215,11 @@ try {
     }, { headers: { 'x-dsh-mcp-client': 'someone-else' } })
     assert.ok(foreignRun.result?.isError, 'another external caller cannot run a task aimed at a session it does not own')
     assert.match(foreignRun.result.content[0].text, /restrictToOwner/, 'the external refusal names the ownership rule')
+    await expectError(
+      () => metaCall(scoped, 'dsh_schedule_edit', { id: ownedTask.id, action: 'update', cwd: outside }),
+      /cwd.*agentPreset.*creating target/,
+      'cwd/agentPreset without a creating target are refused, not silently dropped',
+    )
   } finally {
     await scoped.close()
   }

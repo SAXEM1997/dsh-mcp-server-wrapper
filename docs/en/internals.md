@@ -17,7 +17,7 @@ ships imports a DSH package, so every layer talks through `ctx` and plain data.
 | [`lib/dsh-capabilities.js`](../../lib/dsh-capabilities.js) | The DSH-facing tools and resources; each maps onto live services (`sessionController`, `sessionQuery`, `tools`, …). |
 | [`lib/capabilities/definitions.js`](../../lib/capabilities/definitions.js) | The static catalogue: every tool schema and the three `dsh://` resource descriptors, so the caller-facing contract can be read without the live-service plumbing. |
 | [`lib/capabilities/requests.js`](../../lib/capabilities/requests.js) | User decisions: the pure fold that reads pending approvals and questions out of a session log, plus the injected parking/answering hooks that let an MCP caller settle one. |
-| [`lib/authority.js`](../../lib/authority.js) | The authority arithmetic those tools are clamped by: the sandbox ladder, workspace containment, and the `cwd` clamp. |
+| [`lib/authority.js`](../../lib/authority.js) | The authority arithmetic those tools are clamped by: the sandbox ladder, workspace containment, the `cwd` clamp, and the `internalPolicy` vocabulary (`INTERNAL_POLICIES` / `liftsWorkspaceContainment` / `liftsAuthorityCeiling`). |
 | [`lib/dsh-contracts.js`](../../lib/dsh-contracts.js) | The shape of the events and messages the tools read: session ids, message prose, transcript rows, turn numbers, failure text — one definition instead of a copy per caller. Transport-level error formatting stays with the transport. |
 | [`lib/dsh-tools-bridge.js`](../../lib/dsh-tools-bridge.js) | The same table exposed *into* DSH: the three-tool front door or the full registry installed in the injected tools scope, plus tools opened lazily in the calling agent's own scope. |
 | [`lib/clients.js`](../../lib/clients.js) | Caller identity and session ownership: header/`clientInfo`/User-Agent, a 0600 registry, and the owner a session is recorded against. |
@@ -77,6 +77,7 @@ What a calling model sees, and why it was shaped that way:
 node test/mcp-self-test.mjs            # 11 transport checks, no Harness needed
 node test/contracts-test.mjs           # 6 checks: the Harness wire shapes, pinned in one place
 node test/authority-test.mjs           # 6 checks: the sandbox ladder, containment, and the cwd clamp
+node test/internal-policy-test.mjs     # 9 checks: strict/cross/trusted, schedule targets, ownership, approvals
 node test/transcript-test.mjs          # 16 checks: message/event windows, cursors, maxChars:0 and the response budget
 node test/questions-test.mjs           # 17 checks: must-reply ids, injected id-only reminders, human stops, answers, deadlines, aborts, deadlocks
 node test/work-sync-evaluator-test.mjs # 4 checks: independent model decision and peer selection
@@ -93,7 +94,7 @@ node test/integration/decisions.mjs                # 20 checks: parked approvals
 node test/integration/config-and-grouping.mjs      # 34 checks: config route, presets, grouping, delivery, hot reload
 node test/integration/schedule-tools.mjs           # 14 checks: schedule creation, reading, updates, delivery
 node test/mcp-conformance-test.mjs                 # 26 checks: protocol versions, methods, errors, auth
-node test/client-half-test.mjs         # 40 checks: the browser half's bundle page, its row page, its route
+node test/client-half-test.mjs         # 43 checks: the browser half's bundle page, its row page, its route
 node test/streaming-transport-test.mjs  # 5 checks: the JSON reply, the SSE reply with keep-alives, a JSON-only client, a streamed error
 node test/stdio-stream-test.mjs         # 3 checks: the bridge parses an event stream and re-reads the endpoint file
 node test/stdio-bridge-test.mjs        # 4 checks, needs a RUNNING Harness (one real delegated turn)

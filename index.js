@@ -17,7 +17,7 @@ import { chmod, mkdir, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 
-import { INTERNAL_POLICIES } from './lib/authority.js'
+import { INTERNAL_POLICIES, isInternalPolicy } from './lib/authority.js'
 import { createDshCapabilities, DEFAULT_MAX_CONCURRENT_TURNS, DEFAULT_TURN_TIMEOUT_MS, INSTRUCTIONS } from './lib/dsh-capabilities.js'
 import { resolveConfigPreset } from './lib/config-presets.js'
 import { createClientRegistry, DEFAULT_CLIENT_FLUSH_MS, resolveCaller } from './lib/clients.js'
@@ -184,7 +184,7 @@ export function apply(ctx, config = {}) {
   const internalPolicy = (() => {
     const raw = config.internalPolicy
     if (raw === undefined || raw === null || raw === '') return 'strict'
-    if (INTERNAL_POLICIES.includes(raw)) return raw
+    if (isInternalPolicy(raw)) return raw
     throw new Error(`dsh-mcp-server: "internalPolicy" must be ${INTERNAL_POLICIES.map((value) => `"${value}"`).join(', ')} (got ${String(raw)}).`)
   })()
   // Sessions this endpoint starts are attached to their directory's project in
