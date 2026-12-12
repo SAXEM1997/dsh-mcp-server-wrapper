@@ -19,8 +19,10 @@ version number is this fork's own and no longer advances with upstream's.
   an included registry whose `get`/`getAll` answer for the viewing scope. The same inclusion carries the
   tools `dsh_mcp_open` adds to one Agent's scope, so a workspace that leaves the selection loses them on
   the next composition instead of keeping them for the rest of that Agent's life. The judgement is
-  synchronous (`visibleSync`) and fails closed on a scope it has not resolved yet; `agent/created`
-  primes it. A session in a workspace outside the scope sees no `dsh_mcp_*` tool at all, which is what
+  synchronous (`visibleSync`), recomputed from the Session's placement on every call — attaching a Session
+  to a selected workspace takes effect on the next composition, without waiting for the scope document to
+  change — and fails closed on a placement it has not resolved yet. `agent/created` primes it, and the
+  listener hands its promise back so a serial Host waits for that priming. A session in a workspace outside the scope sees no `dsh_mcp_*` tool at all, which is what
   the feature promised on 0.2. A read that names no viewing scope — a root listing, which is what
   `dsh_list_tools` answers for an external client — still sees the published surface.
 

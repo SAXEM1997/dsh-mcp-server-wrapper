@@ -38,8 +38,8 @@ disk**: everything this plugin persists is its own state (`$DSH_HOME/mcp/*.json`
 ## DSH compatibility
 
 The bundle imports no DSH package, so compatibility is a question of service contracts rather than a
-version pin. Current source is checked against **DSH 0.2.2-rc.2** (Cordis 4.1.0) and **DSH 0.3.0-rc.1**
-(Cordis 4.2.0) on live Harnesses: the session
+version pin. Current source is checked on a live **DSH 0.3.0-rc.1** (Cordis 4.2.0), and against the **0.2.x**
+contract (Cordis 4.1.0) through the offline suite: the session
 controller (`list`, `resolveAgent`, `create`, `cancel`, `follow`, `selectModel`), `sessionQuery`,
 the live `agents` registry and its handle methods (`followup`, `steer`, `inject`), `permissionPresets`,
 `commands`, `workspaceRegistry`, `configEditor`, `clientModules`, the web-server route, the
@@ -58,7 +58,9 @@ Two 0.3 contract changes each have their own answer:
   asked for `get`/`getAll` with the **viewing scope**. On 0.3 the plugin carries its front door through
   `include()`, keeping the tool-scope decision inside that synchronous callback (`visibleSync`, unknown
   means hidden) and priming it on `agent/created`; on 0.2 it still passes `when`. `dsh_list_tools` hands
-  the calling Agent over on both.
+  the calling Agent over on both. A read that names no viewer — the root listing an external client gets
+  when it asks what this deployment publishes — counts as visible; only a read that names a Session is
+  judged.
 
 One Harness rule matters for any plugin that reacts to `session/event`: a listener runs **inside the
 session's append commit**, where a nested append is rejected (`session append cannot reenter while
