@@ -464,12 +464,17 @@ export function makeServices({ toolsRegistry = 'legacy' } = {}) {
 
   /** Per-agent tool registrations, the way an agent's own scope holds them. */
   const agentScopes = new WeakMap()
+  /** Per-agent inclusions, the way a 0.3 scope composes a source registry. */
+  const agentInclusions = new WeakMap()
 
   /** A calling agent with the scoped context `dsh_mcp_open` registers into. */
   function makeAgent(id = 'agent-live', sessionId = 'live-session') {
     const agent = { id, session: { header: { id: sessionId, cwd: '/' } } }
     const registered = []
     agentScopes.set(agent, registered)
+    /** Inclusions this Agent's scope holds, the way a 0.3 scope composes them. */
+    const included = []
+    agentInclusions.set(agent, included)
     const scope = {
       tools: {
         register(definition) {
@@ -479,6 +484,15 @@ export function makeServices({ toolsRegistry = 'legacy' } = {}) {
             if (index >= 0) registered.splice(index, 1)
           }
         },
+        ...(toolsRegistry === 'scoped' ? {
+          include(source) {
+            included.push(source)
+            return () => {
+              const index = included.indexOf(source)
+              if (index >= 0) included.splice(index, 1)
+            }
+          },
+        } : {}),
       },
       effect: (create) => create(),
       inject: (_deps, callback) => { callback(scope); return { dispose() {} } },
@@ -490,6 +504,11 @@ export function makeServices({ toolsRegistry = 'legacy' } = {}) {
   /** The tools one agent can see natively. */
   function agentTools(agent) {
     return [...(agentScopes.get(agent) ?? [])]
+  }
+
+  /** The sources one agent's scope included, in order. */
+  function agentIncludes(agent) {
+    return [...(agentInclusions.get(agent) ?? [])]
   }
 
   /**
@@ -738,6 +757,7 @@ export function makeServices({ toolsRegistry = 'legacy' } = {}) {
     workspaceCalls: () => [...workspaceCalls],
     makeAgent,
     agentTools,
+    agentIncludes,
     configEdits: () => [...configEdits],
     setCallerMode: (mode) => { callerMode = mode },
     setCallerPreset: (preset) => { callerPreset = preset },

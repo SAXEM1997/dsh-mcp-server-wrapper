@@ -51,10 +51,10 @@ try {
 
 const scoped = await createPluginHarness({ label: 'dsh-compat-tools', toolsRegistry: 'scoped' })
 try {
-  // The scope document loads asynchronously; a synchronous judgement before that
-  // answers "not visible", so wait for the plugin to report before asking.
-  await fetch(scoped.scopeUrl)
   await check('dsh_list_tools reads getAll(agent) when the registry has no schemas()', async () => {
+    // The scope document loads asynchronously; a synchronous judgement before
+    // that answers "not visible", so wait for the plugin to report first.
+    await fetch(scoped.scopeUrl)
     // Reach the tool the way a Session does: through the front door, with its Agent.
     const [inclusion] = scoped.toolInclusions()
     assert.ok(inclusion, 'a scoped registry receives an inclusion')
@@ -81,22 +81,42 @@ const gated = await createPluginHarness({
   toolScope: { mode: 'selected', workspaceIds: [] },
 })
 try {
-  await fetch(gated.scopeUrl)
-  await check('a scoped registry receives one filtering inclusion, not global registrations', () => {
+  await check('a scoped registry receives one filtering inclusion, not global registrations', async () => {
+    await fetch(gated.scopeUrl)
     const inclusions = gated.toolInclusions()
     assert.equal(inclusions.length, 1, 'exactly one inclusion carries the DSH tool surface')
     assert.equal(gated.toolsRegistered().length, 0, 'nothing is registered into the root when a scope is configured')
   })
 
-  await check('the inclusion hides the tools from a workspace outside the scope', () => {
+  await check('the inclusion hides the tools from a workspace outside the scope', async () => {
+    await fetch(gated.scopeUrl)
     const [inclusion] = gated.toolInclusions()
     assert.equal(inclusion.getAll(INTERNAL_AGENT).length, 0, 'a refused workspace sees no DSH tool')
     assert.equal(inclusion.get('dsh_mcp_open', INTERNAL_AGENT), undefined)
   })
 
-  await check('a selected scope admits no scope-less read', () => {
+  await check('a scope-less read answers with the published surface', async () => {
+    await fetch(gated.scopeUrl)
     const [inclusion] = gated.toolInclusions()
-    assert.equal(inclusion.getAll(undefined).length, 0, 'no viewing scope means no judgement, so the answer is no')
+    // No viewer is a root listing (`dsh_list_tools` for an external client), not a
+    // Session to hide from: the selected scope governs Sessions, not the listing.
+    assert.ok(inclusion.getAll(undefined).length > 0, 'the deployment still publishes its front door')
+    assert.ok(inclusion.get('dsh_mcp_open', undefined), 'the front door is readable without a Session')
+  })
+
+  await check('a selected workspace that holds the session is admitted', async () => {
+    // The admitting half of the judgement: a workspace the operator picked, with
+    // this Session listed as a member. `global` would bypass the placement.
+    await gated.saveToolScope({ mode: 'selected', workspaceIds: [] })
+    const [inclusion] = gated.toolInclusions()
+    assert.equal(inclusion.getAll(INTERNAL_AGENT).length, 0, 'an empty selection admits nobody')
+    const workspace = await gated.workspaceRegistry.create('/repo/selected')
+    await workspace.attachSession('live-session')
+    await gated.saveToolScope({ mode: 'selected', workspaceIds: [workspace.id] })
+    assert.ok(
+      inclusion.getAll(INTERNAL_AGENT).length > 0,
+      'the Session is a member of a selected workspace, so the tools are visible',
+    )
   })
 
   await check('the inclusion offers the tools once the scope admits the workspace', async () => {
@@ -107,6 +127,40 @@ try {
   })
 } finally {
   await gated.close()
+}
+
+// 4. Tools opened through `dsh_mcp_open` stay gated --------------------------
+
+const opened = await createPluginHarness({ label: 'dsh-compat-open', toolsRegistry: 'scoped' })
+try {
+  await check('an opened tool is included with the same scope filter, not registered raw', async () => {
+    await fetch(opened.scopeUrl)
+    // `dsh_mcp_open` registers into the calling Agent's own scope, so it needs an
+    // Agent with a context rather than the bare shape the other checks use.
+    const agent = opened.makeAgent()
+    const [inclusion] = opened.toolInclusions()
+    const frontDoor = inclusion.get('dsh_mcp_open', agent)
+    assert.ok(frontDoor, 'the open tool is reachable in a global scope')
+    const result = await frontDoor.execute(
+      { tools: ['dsh_list_tools'] },
+      { agent },
+    )
+    assert.ok((result.opened ?? []).includes('dsh_list_tools'), `the open must report the tool: ${JSON.stringify(result)}`)
+
+    const sources = opened.agentIncludes(agent)
+    assert.equal(sources.length, 1, '0.3 opens through one inclusion, so the scope keeps deciding')
+    const [agentView] = sources
+    assert.ok(agentView.get('dsh_list_tools', agent), 'the opened tool is visible while the scope admits it')
+
+    await opened.saveToolScope({ mode: 'selected', workspaceIds: [] })
+    assert.equal(
+      agentView.get('dsh_list_tools', agent),
+      undefined,
+      'a workspace that leaves the selection loses the opened tool on the next composition',
+    )
+  })
+} finally {
+  await opened.close()
 }
 
 console.log(`\n${passed} dsh compatibility checks passed`)

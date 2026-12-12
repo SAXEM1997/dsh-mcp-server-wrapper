@@ -59,6 +59,16 @@ const PACKAGE_NAME = (() => {
   }
 })()
 
+/**
+ * What every route on this Host is admitted as.
+ *
+ * DSH 0.3 asks a route for its policy and defaults to `required` (a Host Peer);
+ * 0.2 ignores the field. These routes authenticate themselves — the endpoint's
+ * bearer token, the upload nonce, loopback plus Origin trust — so a Peer would be
+ * a second, unrelated gate.
+ */
+const ROUTE_AUTH = 'anonymous'
+
 /** Cordis: wait for the Web carrier before registering the route. */
 export const inject = ['webServer']
 
@@ -644,17 +654,14 @@ export function apply(ctx, config = {}) {
     return [...new Set(normalized)]
   })()
 
-  // `auth: 'anonymous'` is what DSH 0.3 asks a route for; 0.2 ignores the field.
-  // This endpoint authenticates every request itself (the bearer token in the
-  // endpoint file), so a Host Peer would be a second, unrelated gate.
-  const disposeRoute = ctx.webServer.register({ kind: 'exact', path, handler, auth: 'anonymous' })
+  const disposeRoute = ctx.webServer.register({ kind: 'exact', path, handler, auth: ROUTE_AUTH })
 
   const disposeUploadRoute = ctx.webServer.register({
     kind: 'prefix',
     path: ROUTE_PREFIX.slice(0, -1),
     handler: createUploadRouteHandler({ store: uploadStore, logger: log }),
     // The upload nonce is the credential; see the MCP route above.
-    auth: 'anonymous',
+    auth: ROUTE_AUTH,
   })
 
   /**
@@ -849,7 +856,7 @@ export function apply(ctx, config = {}) {
     ? ctx.webServer.register({
       kind: 'exact',
       path: scopePath,
-      auth: 'anonymous',
+      auth: ROUTE_AUTH,
       handler: createScopeHandler({
         scope: toolScope,
         getRegistry: () => (typeof ctx?.get === 'function' ? ctx.get('workspaceRegistry') : undefined),
@@ -865,7 +872,7 @@ export function apply(ctx, config = {}) {
     ? ctx.webServer.register({
       kind: 'exact',
       path: configPath,
-      auth: 'anonymous',
+      auth: ROUTE_AUTH,
       handler: createConfigHandler({
         snapshot: configSnapshot,
         write: writeDshSurface,
