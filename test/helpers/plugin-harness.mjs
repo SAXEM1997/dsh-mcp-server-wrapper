@@ -15,6 +15,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { apply } from '../../index.js'
+import { SCOPE_FILE_VERSION } from '../../lib/tool-scope.js'
 
 export const PROMPT = 'delegate this task'
 export const REPLY = 'hello from dsh'
@@ -52,7 +53,7 @@ export function makeContext(services, disposers, hooks = new Map()) {
 }
 
 /** Fake DSH services with one scripted turn. */
-export function makeServices({ toolsRegistry = 'legacy' } = {}) {
+export function makeServices({ toolsRegistry = 'legacy', includeDisposer = true } = {}) {
   // Sessions are separate document stores in DSH: a fake that shared one list
   // would let one session's sequence numbers resolve inside another.
   const eventsBySession = new Map()
@@ -694,6 +695,9 @@ export function makeServices({ toolsRegistry = 'legacy' } = {}) {
       },
       include(source) {
         toolInclusions.push(source)
+        // A Host may publish an inclusion without handing back a way to unwind
+        // it; `includeDisposer: false` is that shape.
+        if (includeDisposer === false) return undefined
         return () => {
           const index = toolInclusions.indexOf(source)
           if (index >= 0) toolInclusions.splice(index, 1)
@@ -817,6 +821,7 @@ export async function createPluginHarness(options = {}) {
     // (`schemas()`, `when` on register) or the 0.3 one (`getAll(scope)`,
     // `include()`). Tests pick the one they mean to exercise.
     toolsRegistry = 'legacy',
+    includeDisposer = true,
   } = options
   const dir = await mkdtemp(join(tmpdir(), tempPrefix))
   // A scope document the plugin must adopt at load, so a test can start from
@@ -824,12 +829,12 @@ export async function createPluginHarness(options = {}) {
   if (options.toolScope) {
     await mkdir(join(dir, 'mcp'), { recursive: true })
     await writeFile(join(dir, 'mcp', 'tool-scope.json'), JSON.stringify({
-      version: 1,
+      version: SCOPE_FILE_VERSION,
       ...options.toolScope,
     }))
   }
   const endpointFile = join(dir, 'dsh-mcp-endpoint.json')
-  const fake = makeServices({ toolsRegistry })
+  const fake = makeServices({ toolsRegistry, includeDisposer })
   const hooks = new Map()
   const disposers = []
   if (withAttachments) {

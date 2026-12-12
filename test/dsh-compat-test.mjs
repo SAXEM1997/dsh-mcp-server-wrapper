@@ -163,6 +163,70 @@ try {
   await opened.close()
 }
 
+// 4. `agent/created` priming ---------------------------------------------------
+
+const primed = await createPluginHarness({
+  label: 'dsh-compat-prime',
+  toolsRegistry: 'scoped',
+  toolScope: { mode: 'selected', workspaceIds: ['ws-1'] },
+})
+try {
+  // The only thing that can place this Session is its directory: the workspace
+  // holds no membership yet, which is exactly the cold case priming exists for.
+  const cold = { session: { id: 'cold-session', header: { id: 'cold-session', cwd: '/work/selected' } } }
+
+  await check('a Session placed only by path is hidden until priming runs', async () => {
+    await primed.services.workspaceRegistry.create('/work/selected')
+    const [inclusion] = primed.toolInclusions()
+    assert.equal(inclusion.get('dsh_mcp_open', cold), undefined, 'nothing has resolved that directory yet')
+  })
+
+  await check('agent/created primes the placement, and the tools appear', async () => {
+    const listener = primed.hooks.get('agent/created')
+    assert.ok(listener, 'the plugin listens for created agents')
+    await listener({ agent: cold, source: 'web' })
+    const [inclusion] = primed.toolInclusions()
+    assert.ok(inclusion.get('dsh_mcp_open', cold), 'the primed Session belongs to a selected workspace')
+  })
+  await check('attaching the Session to a selected workspace lifts the hiding', async () => {
+    const stray = { session: { id: 'stray-session', header: { id: 'stray-session', cwd: '/work/unknown' } } }
+    await primed.hooks.get('agent/created')({ agent: stray, source: 'web' })
+    const [inclusion] = primed.toolInclusions()
+    assert.equal(inclusion.get('dsh_mcp_open', stray), undefined, 'nothing places that directory')
+
+    // The UI can attach a Session to a workspace after the fact; the next
+    // composition must follow, without waiting for the scope document to change.
+    const selected = primed.services.workspaceRegistry.list().find((workspace) => workspace.path === '/work/selected')
+    await selected.attachSession('stray-session')
+    assert.ok(inclusion.get('dsh_mcp_open', stray), 'the registry now places it inside the selection')
+  })
+} finally {
+  await primed.close()
+}
+
+// 5. A Host that publishes an inclusion it cannot unwind ---------------------
+
+const ununwound = await createPluginHarness({
+  label: 'dsh-compat-no-disposer',
+  toolsRegistry: 'scoped',
+  includeDisposer: false,
+})
+try {
+  await check('an inclusion without a disposer is published once, not registered again', () => {
+    assert.equal(
+      ununwound.toolsRegistered().length,
+      0,
+      'the inclusion already carries the tools; registering them too lists every one twice',
+    )
+    const [inclusion] = ununwound.toolInclusions()
+    assert.ok(inclusion, 'the inclusion itself is still live')
+    const names = inclusion.getAll(INTERNAL_AGENT).map((definition) => definition.name)
+    assert.equal(new Set(names).size, names.length, 'no tool may appear twice in the composed surface')
+  })
+} finally {
+  await ununwound.close()
+}
+
 console.log(`\n${passed} dsh compatibility checks passed`)
 if (failures.length) {
   console.log(`${failures.length} failed`)

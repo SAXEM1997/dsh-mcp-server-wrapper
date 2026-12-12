@@ -32,12 +32,12 @@
 
 ## DSH 兼容性
 
-插件包不导入任何 DSH 包，因此兼容性取决于服务契约，而不是版本锁定。当前源码已在运行中的 Harness 上分别针对 **DSH 0.2.2-rc.2**（Cordis 4.1.0）与 **DSH 0.3.0-rc.1**（Cordis 4.2.0）做过验证：会话控制器（`list`、`resolveAgent`、`create`、`cancel`、`follow`、`selectModel`）、`sessionQuery`、实时的 `agents` 注册表及其句柄方法（`followup`、`steer`、`inject`）、`permissionPresets`、`commands`、`workspaceRegistry`、`configEditor`、`clientModules`、Web 服务器路由、`session/event` 的形态与回合结束原因，以及 Web 模块加载器的种子（`react`、`@deepseek-ai/dsh-client-ui-primitives`、`…-ui-slots` 等）与 `plugins.row.config` / `plugins.bundle.config` 槽位键。
+插件包不导入任何 DSH 包，因此兼容性取决于服务契约，而不是版本锁定。当前源码已在运行中的 **DSH 0.3.0-rc.1**（Cordis 4.2.0）上验证过，并通过离线套件覆盖 **0.2.x** 契约（Cordis 4.1.0）：会话控制器（`list`、`resolveAgent`、`create`、`cancel`、`follow`、`selectModel`）、`sessionQuery`、实时的 `agents` 注册表及其句柄方法（`followup`、`steer`、`inject`）、`permissionPresets`、`commands`、`workspaceRegistry`、`configEditor`、`clientModules`、Web 服务器路由、`session/event` 的形态与回合结束原因，以及 Web 模块加载器的种子（`react`、`@deepseek-ai/dsh-client-ui-primitives`、`…-ui-slots` 等）与 `plugins.row.config` / `plugins.bundle.config` 槽位键。
 
 两处 0.3 的契约变化在这里各占一条：
 
 - **路由准入。** 0.3 的 `webServer` 要求每条路由声明 `auth`，缺省是 `required`（要有 Host 的 Peer）。本插件的四条路由都声明 `auth: 'anonymous'`：端点用自己签发的 bearer token 认证，uploads 用 nonce，配置与 scope 路由用 loopback + Origin/Sec-Fetch-Site 信任。0.2 不认识这个字段，会直接忽略。
-- **工具注册表。** 0.3 把 `tools.schemas()` 换成 `getAll(scope)`，并删掉了 `tools.register(def, { when })` 的谓词参数，改用作用域组合：`tools.include(registry)` 的 `get`/`getAll` 会带着**查看方的作用域**被调用。本插件在 0.3 上优先用 `include()` 承载前门工具，把 tool-scope 的判断放进那个同步回调（`visibleSync`，未知即不可见），并在 `agent/created` 时预热判定；0.2 上仍走 `when`。`dsh_list_tools` 两个版本都传调用方 Agent。
+- **工具注册表。** 0.3 把 `tools.schemas()` 换成 `getAll(scope)`，并删掉了 `tools.register(def, { when })` 的谓词参数，改用作用域组合：`tools.include(registry)` 的 `get`/`getAll` 会带着**查看方的作用域**被调用。本插件在 0.3 上优先用 `include()` 承载前门工具，把 tool-scope 的判断放进那个同步回调（`visibleSync`，未知即不可见），并在 `agent/created` 时预热判定；0.2 上仍走 `when`。`dsh_list_tools` 两个版本都传调用方 Agent。没有查看方（根清单，正是外部客户端问「这个部署发布了什么」时读到的那个）算作可见，只有点名了会话的读取才按作用域裁决。
 
 有一条 Harness 规则对所有响应 `session/event` 的插件都很重要：监听器运行在**会话的追加提交内部**，此时嵌套追加会被拒绝（`session append cannot reenter while another append is being published`）。本插件包从监听器发出的每次投递——必须回复型提醒的注入或撤回、work-sync 的报告或超时提示——都会在投递前让出一个微任务，确保提交已经先关闭。
 
