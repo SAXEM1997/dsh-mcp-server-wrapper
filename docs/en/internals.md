@@ -38,13 +38,27 @@ disk**: everything this plugin persists is its own state (`$DSH_HOME/mcp/*.json`
 ## DSH compatibility
 
 The bundle imports no DSH package, so compatibility is a question of service contracts rather than a
-version pin. Current source is checked against **DSH 0.2.2-rc.2** (Cordis 4.1.0) on the live Harness: the session
+version pin. Current source is checked against **DSH 0.2.2-rc.2** (Cordis 4.1.0) and **DSH 0.3.0-rc.1**
+(Cordis 4.2.0) on live Harnesses: the session
 controller (`list`, `resolveAgent`, `create`, `cancel`, `follow`, `selectModel`), `sessionQuery`,
 the live `agents` registry and its handle methods (`followup`, `steer`, `inject`), `permissionPresets`,
 `commands`, `workspaceRegistry`, `configEditor`, `clientModules`, the web-server route, the
 `session/event` shapes and turn-end reasons, and the Web module loader's seed (`react`,
 `@deepseek-ai/dsh-client-ui-primitives`, `…-ui-slots`, …) with the `plugins.row.config` /
 `plugins.bundle.config` slot keys.
+
+Two 0.3 contract changes each have their own answer:
+
+- **Route admission.** A 0.3 `webServer` route declares `auth`, and omitting it means `required` (a Host
+  Peer). All four plugin routes declare `auth: 'anonymous'`: the endpoint authenticates its own bearer
+  token, uploads use a nonce, and the configuration and scope routes use loopback plus the
+  Origin/Sec-Fetch-Site trust. 0.2 does not know the field and ignores it.
+- **Tool registry.** 0.3 replaced `tools.schemas()` with `getAll(scope)` and dropped the
+  `tools.register(def, { when })` predicate in favour of scope composition: `tools.include(registry)` is
+  asked for `get`/`getAll` with the **viewing scope**. On 0.3 the plugin carries its front door through
+  `include()`, keeping the tool-scope decision inside that synchronous callback (`visibleSync`, unknown
+  means hidden) and priming it on `agent/created`; on 0.2 it still passes `when`. `dsh_list_tools` hands
+  the calling Agent over on both.
 
 One Harness rule matters for any plugin that reacts to `session/event`: a listener runs **inside the
 session's append commit**, where a nested append is rejected (`session append cannot reenter while

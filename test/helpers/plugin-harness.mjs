@@ -10,7 +10,7 @@
 
 import { createServer } from 'node:http'
 import assert from 'node:assert/strict'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -52,7 +52,7 @@ export function makeContext(services, disposers, hooks = new Map()) {
 }
 
 /** Fake DSH services with one scripted turn. */
-export function makeServices() {
+export function makeServices({ toolsRegistry = 'legacy' } = {}) {
   // Sessions are separate document stores in DSH: a fake that shared one list
   // would let one session's sequence numbers resolve inside another.
   const eventsBySession = new Map()
@@ -464,12 +464,17 @@ export function makeServices() {
 
   /** Per-agent tool registrations, the way an agent's own scope holds them. */
   const agentScopes = new WeakMap()
+  /** Per-agent inclusions, the way a 0.3 scope composes a source registry. */
+  const agentInclusions = new WeakMap()
 
   /** A calling agent with the scoped context `dsh_mcp_open` registers into. */
   function makeAgent(id = 'agent-live', sessionId = 'live-session') {
     const agent = { id, session: { header: { id: sessionId, cwd: '/' } } }
     const registered = []
     agentScopes.set(agent, registered)
+    /** Inclusions this Agent's scope holds, the way a 0.3 scope composes them. */
+    const included = []
+    agentInclusions.set(agent, included)
     const scope = {
       tools: {
         register(definition) {
@@ -479,6 +484,15 @@ export function makeServices() {
             if (index >= 0) registered.splice(index, 1)
           }
         },
+        ...(toolsRegistry === 'scoped' ? {
+          include(source) {
+            included.push(source)
+            return () => {
+              const index = included.indexOf(source)
+              if (index >= 0) included.splice(index, 1)
+            }
+          },
+        } : {}),
       },
       effect: (create) => create(),
       inject: (_deps, callback) => { callback(scope); return { dispose() {} } },
@@ -490,6 +504,11 @@ export function makeServices() {
   /** The tools one agent can see natively. */
   function agentTools(agent) {
     return [...(agentScopes.get(agent) ?? [])]
+  }
+
+  /** The sources one agent's scope included, in order. */
+  function agentIncludes(agent) {
+    return [...(agentInclusions.get(agent) ?? [])]
   }
 
   /**
@@ -631,14 +650,32 @@ export function makeServices() {
     },
   }
 
-  /** The Harness tool registry: what the bridge registers into. */
+  /** Registries the bridge included instead of registering into, in order. */
+  const toolInclusions = []
+  /** The `scope` argument of every `getAll()` read, so a test can prove it was passed. */
+  const toolsScopeCalls = []
+
+  /**
+   * The Harness tool registry: what the bridge registers into.
+   *
+   * The legacy shape is the 0.2 one — `schemas()` for listings, and a second
+   * `when` argument to `register()` that the registry honours. The scoped shape
+   * is 0.3: `getAll(scope)` replaces `schemas()`, and `include()` composes a
+   * source whose own `get`/`getAll` decide what a viewing scope sees.
+   */
   const tools = {
-    schemas: () => [{ name: 'read_file', description: 'Read a file' }],
+    ...(toolsRegistry === 'scoped' ? {} : { schemas: () => [{ name: 'read_file', description: 'Read a file' }] }),
     // `ctx.tools.get(name, scope)`: no scope is the global registry, an agent
     // is what that agent sees — which is how the bridge tells native from not.
     get(name, scope) {
       const rows = scope === undefined ? registeredTools : (agentScopes.get(scope) ?? [])
-      return rows.find((definition) => definition.name === name)
+      const own = rows.find((definition) => definition.name === name)
+      if (own) return own
+      for (const source of toolInclusions) {
+        const found = source.get?.(name, scope)
+        if (found) return found
+      }
+      return undefined
     },
     register(definition) {
       registeredTools.push(definition)
@@ -647,6 +684,22 @@ export function makeServices() {
         if (index >= 0) registeredTools.splice(index, 1)
       }
     },
+    ...(toolsRegistry === 'scoped' ? {
+      getAll(scope) {
+        toolsScopeCalls.push(scope)
+        return [
+          ...registeredTools,
+          ...toolInclusions.flatMap((source) => [...(source.getAll?.(scope) ?? [])]),
+        ]
+      },
+      include(source) {
+        toolInclusions.push(source)
+        return () => {
+          const index = toolInclusions.indexOf(source)
+          if (index >= 0) toolInclusions.splice(index, 1)
+        }
+      },
+    } : {}),
   }
 
   const services = {
@@ -704,6 +757,7 @@ export function makeServices() {
     workspaceCalls: () => [...workspaceCalls],
     makeAgent,
     agentTools,
+    agentIncludes,
     configEdits: () => [...configEdits],
     setCallerMode: (mode) => { callerMode = mode },
     setCallerPreset: (preset) => { callerPreset = preset },
@@ -713,6 +767,9 @@ export function makeServices() {
     scheduleCalls: () => [...scheduleCalls],
     scheduleTasks: () => [...scheduleTasks.values()].map((task) => ({ ...task })),
     dropService: (name) => { delete services[name] },
+    toolInclusions: () => [...toolInclusions],
+    toolsRegistered: () => [...registeredTools],
+    toolsScopeCalls: () => [...toolsScopeCalls],
   }
 }
 /** Listen on a throwaway port and route through whatever the plugin registered at call time. */
@@ -750,10 +807,29 @@ async function listenRoutes(webServer) {
  * close() to dispose the plugin and remove the temporary home.
  */
 export async function createPluginHarness(options = {}) {
-  const { token = 'integration-token', label, applyOptions = {}, tempPrefix = 'dsh-mcp-test-', withAttachments = false } = options
+  const {
+    token = 'integration-token',
+    label,
+    applyOptions = {},
+    tempPrefix = 'dsh-mcp-test-',
+    withAttachments = false,
+    // Which `ctx.tools` shape the fake Harness offers: the 0.2 registry
+    // (`schemas()`, `when` on register) or the 0.3 one (`getAll(scope)`,
+    // `include()`). Tests pick the one they mean to exercise.
+    toolsRegistry = 'legacy',
+  } = options
   const dir = await mkdtemp(join(tmpdir(), tempPrefix))
+  // A scope document the plugin must adopt at load, so a test can start from
+  // "this workspace is not admitted" instead of saving its way there.
+  if (options.toolScope) {
+    await mkdir(join(dir, 'mcp'), { recursive: true })
+    await writeFile(join(dir, 'mcp', 'tool-scope.json'), JSON.stringify({
+      version: 1,
+      ...options.toolScope,
+    }))
+  }
   const endpointFile = join(dir, 'dsh-mcp-endpoint.json')
-  const fake = makeServices()
+  const fake = makeServices({ toolsRegistry })
   const hooks = new Map()
   const disposers = []
   if (withAttachments) {
@@ -881,6 +957,16 @@ export async function createPluginHarness(options = {}) {
     disposers,
     routes,
     mcpRoute,
+    /** Save a tool-scope document the way the settings page does. */
+    saveToolScope: async (document) => {
+      const response = await fetch(scopeUrl, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(document),
+      })
+      assert.equal(response.status, 200, `the scope route refused ${JSON.stringify(document)}`)
+      return response.json()
+    },
     configRoute,
     uploadRoute,
     server,

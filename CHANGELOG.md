@@ -4,6 +4,33 @@ Notable changes to `dsh-mcp-server-wrapper`. Releases up to 2.0.3 tracked upstre
 ([upstream releases](https://github.com/baitouwuya/dsh-mcp-server/releases)); from 3.0.0 the
 version number is this fork's own and no longer advances with upstream's.
 
+## [3.2.0] - 2026-12-12
+
+### Added
+
+- **DSH 0.3 compatibility.** The bundle now runs on **DSH 0.3.0-rc.1** (Cordis 4.2.0) as well as
+  0.2.2-rc.5. All four `webServer` routes declare `auth: 'anonymous'` — 0.3 requires an explicit policy
+  and defaults to one that needs a Host Peer, while 0.2 ignores the field — because the endpoint
+  authenticates its own bearer token, uploads use a nonce, and the configuration and scope routes keep
+  their loopback plus Origin/Sec-Fetch-Site trust. `dsh_list_tools` reads `getAll(scope)` when the
+  registry has no `schemas()`, and passes the calling Agent on both shapes.
+- **The tool scope gates visibility through `tools.include()` on 0.3.** 0.3 dropped the `when`
+  predicate from `tools.register()` in favour of scope composition, so the front door is now carried by
+  an included registry whose `get`/`getAll` answer for the viewing scope. The same inclusion carries the
+  tools `dsh_mcp_open` adds to one Agent's scope, so a workspace that leaves the selection loses them on
+  the next composition instead of keeping them for the rest of that Agent's life. The judgement is
+  synchronous (`visibleSync`) and fails closed on a scope it has not resolved yet; `agent/created`
+  primes it. A session in a workspace outside the scope sees no `dsh_mcp_*` tool at all, which is what
+  the feature promised on 0.2. A read that names no viewing scope — a root listing, which is what
+  `dsh_list_tools` answers for an external client — still sees the published surface.
+
+### Changed
+
+- `dsh_list_tools` asks the registry for the calling Agent's view on both Harness lines, so the
+  listing answers for the Session that asked rather than for the root.
+- `docs/{zh,en}/internals.md` record the two 0.3 contract answers; the README status sections name
+  both verified Harnesses.
+
 ## [3.1.0] - 2026-12-07
 
 ### Added
