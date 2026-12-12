@@ -163,6 +163,29 @@ try {
   await opened.close()
 }
 
+// 4. A Host that publishes an inclusion it cannot unwind ---------------------
+
+const ununwound = await createPluginHarness({
+  label: 'dsh-compat-no-disposer',
+  toolsRegistry: 'scoped',
+  includeDisposer: false,
+})
+try {
+  await check('an inclusion without a disposer is published once, not registered again', () => {
+    assert.equal(
+      ununwound.toolsRegistered().length,
+      0,
+      'the inclusion already carries the tools; registering them too lists every one twice',
+    )
+    const [inclusion] = ununwound.toolInclusions()
+    assert.ok(inclusion, 'the inclusion itself is still live')
+    const names = inclusion.getAll(INTERNAL_AGENT).map((definition) => definition.name)
+    assert.equal(new Set(names).size, names.length, 'no tool may appear twice in the composed surface')
+  })
+} finally {
+  await ununwound.close()
+}
+
 console.log(`\n${passed} dsh compatibility checks passed`)
 if (failures.length) {
   console.log(`${failures.length} failed`)
