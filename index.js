@@ -644,12 +644,17 @@ export function apply(ctx, config = {}) {
     return [...new Set(normalized)]
   })()
 
-  const disposeRoute = ctx.webServer.register({ kind: 'exact', path, handler })
+  // `auth: 'anonymous'` is what DSH 0.3 asks a route for; 0.2 ignores the field.
+  // This endpoint authenticates every request itself (the bearer token in the
+  // endpoint file), so a Host Peer would be a second, unrelated gate.
+  const disposeRoute = ctx.webServer.register({ kind: 'exact', path, handler, auth: 'anonymous' })
 
   const disposeUploadRoute = ctx.webServer.register({
     kind: 'prefix',
     path: ROUTE_PREFIX.slice(0, -1),
     handler: createUploadRouteHandler({ store: uploadStore, logger: log }),
+    // The upload nonce is the credential; see the MCP route above.
+    auth: 'anonymous',
   })
 
   /**
@@ -844,6 +849,7 @@ export function apply(ctx, config = {}) {
     ? ctx.webServer.register({
       kind: 'exact',
       path: scopePath,
+      auth: 'anonymous',
       handler: createScopeHandler({
         scope: toolScope,
         getRegistry: () => (typeof ctx?.get === 'function' ? ctx.get('workspaceRegistry') : undefined),
@@ -859,6 +865,7 @@ export function apply(ctx, config = {}) {
     ? ctx.webServer.register({
       kind: 'exact',
       path: configPath,
+      auth: 'anonymous',
       handler: createConfigHandler({
         snapshot: configSnapshot,
         write: writeDshSurface,
