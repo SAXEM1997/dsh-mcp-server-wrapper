@@ -38,8 +38,8 @@ disk**: everything this plugin persists is its own state (`$DSH_HOME/mcp/*.json`
 ## DSH compatibility
 
 The bundle imports no DSH package, so compatibility is a question of service contracts rather than a
-version pin. Current source is checked on a live **DSH 0.3.0-rc.1** (Cordis 4.2.0), and against the **0.2.x**
-contract (Cordis 4.1.0) through the offline suite: the session
+version pin. Current source is checked on a live **DSH 0.4.0-rc.1** (Cordis 4.3.0) and **DSH 0.3.0-rc.5**
+(Cordis 4.2.1), and against the **0.2.x** contract (Cordis 4.1.0) through the offline suite: the session
 controller (`list`, `resolveAgent`, `create`, `cancel`, `follow`, `selectModel`), `sessionQuery`,
 the live `agents` registry and its handle methods (`followup`, `steer`, `inject`), `permissionPresets`,
 `commands`, `workspaceRegistry`, `configEditor`, `clientModules`, the web-server route, the
@@ -61,6 +61,16 @@ Two 0.3 contract changes each have their own answer:
   the calling Agent over on both. A read that names no viewer — the root listing an external client gets
   when it asks what this deployment publishes — counts as visible; only a read that names a Session is
   judged.
+
+0.4 turned a workspace from a directory into an environment (`Workspace.path` became
+`defaultEnvironmentId` plus `environments.mainDirectory()`), moved a schedule's creating target onto
+`workspaceId` (a `cwd` creates a Session that belongs to no project on 0.4), and deprecated
+`Session.snapshotEvents()`. The plugin answers each: reading a workspace's directory goes through one
+helper (`workspace.path` on 0.3, `environments.mainDirectory(defaultEnvironmentId)` on 0.4), so the
+project-removal report, the grouping summary and the scope picker name it on both lines; a schedule's
+creating target resolves `cwd` to the `workspaceId` that covers it on 0.4 (and accepts an explicit
+`workspaceId`, refusing an id the registry does not know), keeping `cwd` on 0.3; the work-sync evaluator
+prefers the async `readEvents()` and falls back to `snapshotEvents()` only on older Harnesses.
 
 One Harness rule matters for any plugin that reacts to `session/event`: a listener runs **inside the
 session's append commit**, where a nested append is rejected (`session append cannot reenter while
@@ -96,7 +106,7 @@ node test/authority-test.mjs           # 6 checks: the sandbox ladder, containme
 node test/internal-policy-test.mjs     # 9 checks: strict/cross/trusted, schedule targets, ownership, approvals
 node test/transcript-test.mjs          # 16 checks: message/event windows, cursors, maxChars:0 and the response budget
 node test/questions-test.mjs           # 17 checks: must-reply ids, injected id-only reminders, human stops, answers, deadlines, aborts, deadlocks
-node test/work-sync-evaluator-test.mjs # 4 checks: independent model decision and peer selection
+node test/work-sync-evaluator-test.mjs # 5 checks: independent model decision and peer selection
 node test/work-sync-test.mjs           # 30 checks: the progress-sync engine against a fake Harness
 node test/work-sync-plugin-test.mjs    # 5 checks: the sync bundle row's service, messages, switch, disposal
 node test/turn-wait-test.mjs          # 5 checks: turn boundaries, snapshots and stream closure

@@ -4,6 +4,29 @@ Notable changes to `dsh-mcp-server-wrapper`. Releases up to 2.0.3 tracked upstre
 ([upstream releases](https://github.com/baitouwuya/dsh-mcp-server/releases)); from 3.0.0 the
 version number is this fork's own and no longer advances with upstream's.
 
+## [3.3.0] - 2026-12-27
+
+### Added
+
+- **DSH 0.4 compatibility.** The bundle runs on **DSH 0.4.0-rc.1** (Cordis 4.3.0) as well as the 0.3 and
+  0.2 lines. DSH 0.4 turned a Workspace from a directory into an environment, moved a schedule's creating
+  target from `cwd` onto `workspaceId`, and deprecated `Session.snapshotEvents()`. Reading a workspace's
+  directory — the project-removal report, the grouping summary and the scope picker — goes through one
+  helper (`workspace.path` on 0.3, `environments.mainDirectory(defaultEnvironmentId)` on 0.4), so none of
+  them prints `undefined` on 0.4; a creating schedule target resolves a `cwd` to the `workspaceId` of the
+  workspace that covers it on 0.4 — a `cwd` there creates a Session that belongs to no project — and keeps
+  `cwd` on 0.3.
+- **`workspaceId` on the schedule tools.** `dsh_schedule_create` and `dsh_schedule_edit` accept an explicit
+  `workspaceId` for a creating target on 0.4; it cannot be combined with `cwd`, and 0.3 refuses it with a
+  clear message. An id the registry does not know is refused before the task is created.
+
+### Changed
+
+- The work-sync evaluator reads a peer's recent messages through the async `Session.readEvents()` where the
+  Harness offers it, falling back to the deprecated synchronous `snapshotEvents()` on older lines.
+- The README status sections and `docs/{zh,en}/internals.md` name DSH 0.4.0-rc.1 and 0.3.0-rc.5 as the
+  verified Harnesses; `docs/{zh,en}/tools.md` document `workspaceId`.
+
 ## [3.2.0] - 2026-12-13
 
 ### Added

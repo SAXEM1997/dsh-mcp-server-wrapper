@@ -53,7 +53,7 @@ export function makeContext(services, disposers, hooks = new Map()) {
 }
 
 /** Fake DSH services with one scripted turn. */
-export function makeServices({ toolsRegistry = 'legacy', includeDisposer = true } = {}) {
+export function makeServices({ toolsRegistry = 'legacy', includeDisposer = true, workspaceShape = '0.3' } = {}) {
   // Sessions are separate document stores in DSH: a fake that shared one list
   // would let one session's sequence numbers resolve inside another.
   const eventsBySession = new Map()
@@ -395,35 +395,60 @@ export function makeServices({ toolsRegistry = 'legacy', includeDisposer = true 
   let busy = false
   const workspaces = []
   const workspaceCalls = []
+  // 0.4 hides a workspace's directory behind its environment; the fake keeps
+  // the directory in a side table so the same fixtures serve both shapes.
+  const environmentDirectories = new Map()
+  const directoryOf = (workspace) => (typeof workspace?.path === 'string'
+    ? workspace.path
+    : environmentDirectories.get(workspace?.defaultEnvironmentId))
   const workspaceRegistry = {
     get archivedSessionIds() { return [...archived] },
     // The tool scope reads this to know which workspaces exist; without it the
     // plugin reports `scope-unsupported`, which is a different code path.
     list() { return workspaces },
+    get(id) { return workspaces.find((workspace) => workspace.id === id) },
+    ...(workspaceShape === '0.4' ? {
+      environments: {
+        mainDirectory(id) {
+          const directory = environmentDirectories.get(id)
+          if (directory === undefined) throw new Error(`unknown environment ${String(id)}`)
+          return directory
+        },
+      },
+    } : {}),
     async sessionKnown(id) {
       return id === currentSessionId || id === 'session-cold'
     },
     async resolveByPath(path) {
       workspaceCalls.push({ op: 'resolve', path })
-      return workspaces.find((workspace) => workspace.path === path)
+      return workspaces.find((workspace) => directoryOf(workspace) === path)
     },
     async delete(id) {
       workspaceCalls.push({ op: 'delete', id })
       const index = workspaces.findIndex((workspace) => workspace.id === id)
-      if (index >= 0) workspaces.splice(index, 1)
+      if (index >= 0) {
+        const [removed] = workspaces.splice(index, 1)
+        // The registry deletes a workspace's environment with it, so a read
+        // after the delete must fail rather than answer.
+        if (removed?.defaultEnvironmentId) environmentDirectories.delete(removed.defaultEnvironmentId)
+      }
     },
     async create(path) {
       workspaceCalls.push({ op: 'create', path })
-      const existing = workspaces.find((workspace) => workspace.path === path)
+      const existing = workspaces.find((workspace) => directoryOf(workspace) === path)
       if (existing) return existing
-      const workspace = {
-        id: `ws-${workspaces.length + 1}`,
-        path,
-        title: path.split('/').filter(Boolean).pop() ?? path,
-        sessionIds: [],
-        async attachSession(sessionId) {
-          if (!this.sessionIds.includes(sessionId)) this.sessionIds.unshift(sessionId)
-        },
+      const id = `ws-${workspaces.length + 1}`
+      const title = path.split('/').filter(Boolean).pop() ?? path
+      const attachSession = async function attachSession(sessionId) {
+        if (!this.sessionIds.includes(sessionId)) this.sessionIds.unshift(sessionId)
+      }
+      let workspace
+      if (workspaceShape === '0.4') {
+        const environmentId = `env-${workspaces.length + 1}`
+        environmentDirectories.set(environmentId, path)
+        workspace = { id, defaultEnvironmentId: environmentId, title, sessionIds: [], attachSession }
+      } else {
+        workspace = { id, path, title, sessionIds: [], attachSession }
       }
       workspaces.push(workspace)
       return workspace
@@ -754,7 +779,7 @@ export function makeServices({ toolsRegistry = 'legacy', includeDisposer = true 
     registeredTools: () => [...registeredTools],
     injectedMessages: () => [...injectedMessages],
     admittedRequests: () => [...admittedRequests],
-    workspaces: () => workspaces.map((workspace) => ({ id: workspace.id, path: workspace.path, title: workspace.title, sessionIds: [...workspace.sessionIds] })),
+    workspaces: () => workspaces.map((workspace) => ({ id: workspace.id, path: directoryOf(workspace), title: workspace.title, sessionIds: [...workspace.sessionIds] })),
     // The registry itself, so a test can seed a workspace before touching a route
     // that lists them (otherwise every assertion compares empty sets).
     workspaceRegistry,
@@ -822,6 +847,10 @@ export async function createPluginHarness(options = {}) {
     // `include()`). Tests pick the one they mean to exercise.
     toolsRegistry = 'legacy',
     includeDisposer = true,
+    // Which `ctx.workspaceRegistry` shape the fake Harness offers: 0.3 exposes
+    // `workspace.path`; 0.4 moves the directory into the registry's
+    // `environments`, keyed by `workspace.defaultEnvironmentId`.
+    workspaceShape = '0.3',
   } = options
   const dir = await mkdtemp(join(tmpdir(), tempPrefix))
   // A scope document the plugin must adopt at load, so a test can start from
@@ -834,7 +863,7 @@ export async function createPluginHarness(options = {}) {
     }))
   }
   const endpointFile = join(dir, 'dsh-mcp-endpoint.json')
-  const fake = makeServices({ toolsRegistry, includeDisposer })
+  const fake = makeServices({ toolsRegistry, includeDisposer, workspaceShape })
   const hooks = new Map()
   const disposers = []
   if (withAttachments) {

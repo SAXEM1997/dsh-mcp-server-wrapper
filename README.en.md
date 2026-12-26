@@ -140,9 +140,10 @@ The [docs index](docs/README.md) lists both languages.
 
 ## Status
 
-Version **3.2.0**. Checked on a live **DSH 0.3.0-rc.1** (Cordis 4.2.0) with the full online suite (HTTP and stdio, 46 checks)
-plus a measured tool-scope visibility run; the **DSH 0.2.x** line (Cordis 4.1.0) is covered by the offline suite, and 3.1.0
-ran live on it. Host-only, zero dependencies, MIT.
+Version **3.3.0**. Checked on a live **DSH 0.4.0-rc.1** (Cordis 4.3.0) and **DSH 0.3.0-rc.5** (Cordis 4.2.1) with the full
+online suite (HTTP and stdio, 46 checks), plus measured workspace-environment, schedule `workspaceId` and tool-scope runs
+on 0.4; the **DSH 0.2.x** line (Cordis 4.1.0) is covered by the offline suite, and 3.1.0 ran live on it. Host-only, zero
+dependencies, MIT.
 DSH ships its own MCP client (0.2.1+, re-checked on 0.2.2-rc.1), so besides this plugin's built-in front door the Harness can
 connect to this endpoint directly — see
 [Connecting DSH's own MCP client](docs/en/dsh-local.md#connecting-dshs-own-mcp-client).
