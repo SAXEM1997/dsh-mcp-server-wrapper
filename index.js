@@ -18,6 +18,7 @@ import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 
 import { internalPolicyChoices, isInternalPolicy } from './lib/authority.js'
+import { workspaceDirectory } from './lib/dsh-contracts.js'
 import { createDshCapabilities, DEFAULT_MAX_CONCURRENT_TURNS, DEFAULT_TURN_TIMEOUT_MS, INSTRUCTIONS } from './lib/dsh-capabilities.js'
 import { resolveConfigPreset } from './lib/config-presets.js'
 import { createClientRegistry, DEFAULT_CLIENT_FLUSH_MS, resolveCaller } from './lib/clients.js'
@@ -792,8 +793,11 @@ export function apply(ctx, config = {}) {
         missing.push(path)
         continue
       }
+      // Read the directory before the delete: 0.4 removes a workspace's
+      // environment with it, and the report must still name what was removed.
+      const directory = workspaceDirectory(registry, workspace)
       await registry.delete(workspace.id)
-      removed.push({ id: workspace.id, path: workspace.path, title: workspace.title })
+      removed.push({ id: workspace.id, path: directory, title: workspace.title })
     }
     log('info', 'removed project registrations', { removed: removed.map((entry) => entry.path), missing })
     return { removed, missing }
